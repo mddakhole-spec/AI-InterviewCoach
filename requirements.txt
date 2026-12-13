@@ -1,8 +1,8 @@
 # Phase 1 — Foundation, Auth, Database, Swiss UI & Analytics Preview
-streamlit>=1.41.0
+streamlit==1.68.0
 python-dotenv>=1.0.1
 bcrypt>=4.2.1
-plotly>=5.24.0
+plotly==7.2.0
 pytest>=8.3.4
 
 # Phase 2 — AI Interviewer
