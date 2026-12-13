@@ -1,4 +1,4 @@
-"""Screen 2: Login and Registration page."""
+"""Screen 2: Login and Registration page styled cleanly with Surf-Club tokens."""
 
 from __future__ import annotations
 
@@ -6,10 +6,28 @@ import streamlit as st
 
 from config.settings import Settings
 from src.services.auth_service import AuthService
+from src.ui.components import section_label, wave_footer
+from src.ui.theme import FONT_DISPLAY, MUTED_ON_NAVY, SAND, TANGERINE, inject_css
 
 
 def render_auth_page(auth_service: AuthService, settings: Settings) -> None:
     """Render Login, Registration, and Demo Student quick-access flow."""
+    inject_css()
+
+    st.markdown(
+        f"""
+        <div class="surf-navbar" style="margin-bottom:1.25rem;">
+            <div class="surf-logo">
+                <span style="color:{TANGERINE};">INTERVIEW</span><span style="color:{SAND};">IQ</span>
+            </div>
+            <div style="font-size:11px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:{MUTED_ON_NAVY};">
+                ACCOUNT ACCESS
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
     if st.button("← BACK TO WELCOME", key="auth_back", type="secondary"):
         st.session_state["page"] = "landing"
         st.rerun()
@@ -20,17 +38,22 @@ def render_auth_page(auth_service: AuthService, settings: Settings) -> None:
 
     with col_info:
         st.markdown(
-            """
-            <div class="swiss-dot-bg" style="border:2px solid #000000;padding:1.75rem;">
-                <div class="swiss-kicker">02 // ACCOUNT ACCESS</div>
-                <h1 class="swiss-page-title" style="margin-bottom:1rem;">SIGN IN OR CREATE AN ACCOUNT.</h1>
-                <p class="swiss-body">
+            f"""
+            <div class="surf-navy-panel">
+                <div class="surf-panel-muted">02 // ACCOUNT ACCESS</div>
+                <h1 style="font-family:{FONT_DISPLAY};font-size:2.5rem;line-height:0.98;text-transform:uppercase;color:{SAND};margin:0.45rem 0 0.85rem 0;">
+                    SIGN IN OR CREATE AN ACCOUNT.
+                    <span style="color:{TANGERINE};display:block;">PRACTICE PRIVATELY.</span>
+                </h1>
+                <p style="font-size:0.95rem;line-height:1.55;color:{SAND};">
                     Your practice history, resume summaries, and performance reports are stored privately in
                     your local SQLite database. Passwords are salted and hashed with bcrypt.
                 </p>
-                <hr class="swiss-rule-thin">
-                <div class="swiss-label" style="margin-bottom:0.35rem;">DEMO / EVALUATION ACCESS</div>
-                <p class="swiss-body" style="font-size:0.88rem;margin-bottom:0;">
+                <hr style="border:none;border-top:1px solid rgba(232,220,190,0.3);margin:1rem 0;">
+                <div style="font-size:11px;font-weight:700;letter-spacing:1.4px;color:{TANGERINE};margin-bottom:0.35rem;">
+                    DEMO / EVALUATION ACCESS
+                </div>
+                <p style="font-size:0.88rem;margin-bottom:0;color:{MUTED_ON_NAVY};">
                     Need to inspect the dashboard and sample reports immediately? Use the one-click
                     Demo Student account below.
                 </p>
@@ -39,7 +62,7 @@ def render_auth_page(auth_service: AuthService, settings: Settings) -> None:
             unsafe_allow_html=True,
         )
 
-        st.markdown('<div style="height:0.75rem;"></div>', unsafe_allow_html=True)
+        st.markdown('<div style="height:0.5rem;"></div>', unsafe_allow_html=True)
         if st.button("SIGN IN AS DEMO STUDENT", key="auth_demo_btn", type="secondary", use_container_width=True):
             demo_user = auth_service.ensure_demo_user(settings.demo_email)
             st.session_state["user_id"] = demo_user.id
@@ -52,7 +75,7 @@ def render_auth_page(auth_service: AuthService, settings: Settings) -> None:
 
         with tab_login:
             with st.form("login_form", clear_on_submit=False):
-                st.markdown('<div class="swiss-label">REGISTERED CREDENTIALS</div>', unsafe_allow_html=True)
+                st.markdown(section_label("REGISTERED CREDENTIALS"), unsafe_allow_html=True)
                 email = st.text_input("EMAIL ADDRESS", placeholder="student@college.edu")
                 password = st.text_input("PASSWORD", type="password", placeholder="Enter your password")
                 submitted = st.form_submit_button("SIGN IN", type="primary", use_container_width=True)
@@ -69,7 +92,7 @@ def render_auth_page(auth_service: AuthService, settings: Settings) -> None:
 
         with tab_register:
             with st.form("register_form", clear_on_submit=False):
-                st.markdown('<div class="swiss-label">NEW STUDENT ACCOUNT</div>', unsafe_allow_html=True)
+                st.markdown(section_label("NEW STUDENT ACCOUNT"), unsafe_allow_html=True)
                 full_name = st.text_input("FULL NAME", placeholder="Anushka Verma")
                 reg_email = st.text_input("EMAIL ADDRESS", placeholder="anushka@college.edu")
                 reg_password = st.text_input(
@@ -100,3 +123,5 @@ def render_auth_page(auth_service: AuthService, settings: Settings) -> None:
                             st.rerun()
                         else:
                             st.error(result.message)
+
+    st.markdown(wave_footer(), unsafe_allow_html=True)

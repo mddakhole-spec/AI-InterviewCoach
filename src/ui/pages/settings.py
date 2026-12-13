@@ -9,15 +9,26 @@ import streamlit as st
 from config.settings import Settings
 from src.db.models import User
 from src.services.auth_service import AuthService
-from src.ui.components import render_page_header, render_status_badge
+from src.ui.components import (
+    nav_bar,
+    render_page_header,
+    render_status_badge,
+    section_label,
+    wave_footer,
+)
+from src.ui.theme import NAVY, SAND_LIGHT, inject_css
 
 
 def render_settings_page(user: User, auth_service: AuthService, settings: Settings) -> None:
     """Render account settings, recording defaults, server API status, and data deletion."""
+    inject_css()
+    st.markdown(nav_bar("settings"), unsafe_allow_html=True)
+
     render_page_header(
         "08",
         "SETTINGS & PRIVACY",
         "Manage your account details, default consent preferences, and data retention controls.",
+        accent_subtitle="PRIVACY & SYSTEM CONTROLS",
     )
 
     flash_msg = st.session_state.pop("settings_flash", None)
@@ -27,7 +38,7 @@ def render_settings_page(user: User, auth_service: AuthService, settings: Settin
     col_profile, col_system = st.columns([7, 5], gap="large")
 
     with col_profile:
-        st.markdown('<div class="swiss-kicker">01 // ACCOUNT &amp; RECORDING DEFAULTS</div>', unsafe_allow_html=True)
+        st.markdown(section_label("01 // ACCOUNT & RECORDING DEFAULTS"), unsafe_allow_html=True)
         with st.form("settings_preferences_form"):
             full_name = st.text_input("FULL NAME", value=user.full_name)
             speech_default = st.checkbox(
@@ -59,7 +70,7 @@ def render_settings_page(user: User, auth_service: AuthService, settings: Settin
                     st.error(res.message)
 
         st.markdown('<div style="height:1rem;"></div>', unsafe_allow_html=True)
-        st.markdown('<div class="swiss-kicker">02 // PASSWORD SECURITY</div>', unsafe_allow_html=True)
+        st.markdown(section_label("02 // PASSWORD SECURITY"), unsafe_allow_html=True)
         with st.form("settings_password_form"):
             current_pw = st.text_input("CURRENT PASSWORD", type="password")
             new_pw = st.text_input("NEW PASSWORD", type="password")
@@ -82,7 +93,7 @@ def render_settings_page(user: User, auth_service: AuthService, settings: Settin
                         st.error(res.message)
 
     with col_system:
-        st.markdown('<div class="swiss-kicker">03 // SERVER CONFIGURATION STATUS</div>', unsafe_allow_html=True)
+        st.markdown(section_label("03 // SERVER CONFIGURATION STATUS"), unsafe_allow_html=True)
         key_ok, key_message = settings.gemini_key_status()
         api_badge = (
             render_status_badge("CONFIGURED IN .ENV", "black")
@@ -110,10 +121,10 @@ def render_settings_page(user: User, auth_service: AuthService, settings: Settin
             unsafe_allow_html=True,
         )
 
-        st.markdown('<div class="swiss-kicker">04 // DATA DELETION (PRIVACY CONTROL)</div>', unsafe_allow_html=True)
+        st.markdown(section_label("04 // DATA DELETION (PRIVACY CONTROL)"), unsafe_allow_html=True)
         st.markdown(
-            """
-            <div class="swiss-card-muted" style="border-left:5px solid #FF3000;">
+            f"""
+            <div style="background:{SAND_LIGHT};border:2px solid {NAVY};padding:1rem 1.15rem;margin-bottom:0.85rem;">
                 <p class="swiss-body" style="font-size:0.86rem;margin:0;">
                     You have full control over your practice records. Deletions cascade immediately across
                     sessions, transcripts, resumes, and reports.
@@ -157,3 +168,5 @@ def render_settings_page(user: User, auth_service: AuthService, settings: Settin
                 if st.button("KEEP ACCOUNT", key="settings_cancel_del_acct", type="secondary", use_container_width=True):
                     st.session_state["confirm_delete_account"] = False
                     st.rerun()
+
+    st.markdown(wave_footer(), unsafe_allow_html=True)

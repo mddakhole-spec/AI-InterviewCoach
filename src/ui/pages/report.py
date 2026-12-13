@@ -1,4 +1,4 @@
-"""Screen 6: Performance Report page backed by Phase 4 EvaluationService & SQLite."""
+"""Screen 6: Performance Report page backed by Phase 4/6 EvaluationService & SQLite."""
 
 from __future__ import annotations
 
@@ -18,11 +18,29 @@ from src.services.sample_data import SAMPLE_REPORT
 from src.services.speech_service import SpeechService
 from src.services.vision_service import VisionService
 from src.ui.components import (
+    nav_bar,
     render_evaluation_controls,
     render_page_header,
     render_sample_banner,
     render_status_badge,
     render_turn_evaluation_card,
+    score_blocks,
+    score_sun,
+    section_label,
+    wave_footer,
+)
+from src.ui.theme import (
+    FONT_DISPLAY,
+    MUTED_ON_NAVY,
+    NAVY,
+    NAVY_RULE_30,
+    PLOTLY_BASE_LAYOUT,
+    SAND,
+    SAND_DARK,
+    SAND_LIGHT,
+    TANGERINE,
+    TANGERINE_SMALL,
+    inject_css,
 )
 
 
@@ -34,6 +52,9 @@ def render_report_page(
     evaluation_service: EvaluationService,
 ) -> None:
     """Render real Phase 4/6 session evaluation report, or Phase 1 sample preview if none exist."""
+    inject_css()
+    st.markdown(nav_bar("report"), unsafe_allow_html=True)
+
     history_rows = session_repo.list_session_history(user.id)
     if not history_rows:
         _render_sample_report_preview()
@@ -66,6 +87,7 @@ def render_report_page(
         "06",
         "INTERVIEW PERFORMANCE REPORT",
         "Explainable 6-criteria answer evaluation, question-wise feedback, weak-answer improvements, and PDF export.",
+        accent_subtitle="COACHING BREAKDOWN",
     )
 
     selected_label = st.selectbox(
@@ -83,6 +105,7 @@ def render_report_page(
 
     if session is None:
         st.error("Selected session could not be loaded.")
+        st.markdown(wave_footer(), unsafe_allow_html=True)
         return
 
     answered_turns = [t for t in turns if t.answer_text.strip()]
@@ -102,29 +125,40 @@ def render_report_page(
         if selected_history.has_jd
         else "No Job Description supplied (role-level assessment)"
     )
-    st.markdown(
-        f"""
-        <div class="swiss-card" style="padding:1rem 1.25rem;margin-bottom:1rem;">
-            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;margin-bottom:0.5rem;">
-                <span class="swiss-label" style="margin:0;">INTERVIEWIQ REPORT // SESSION #{session.id}</span>
-                <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
-                    {render_status_badge(archive_note, status_badge_tone)}
-                    {render_status_badge(session.category.upper(), "default")}
+
+    # Report Metadata & Score Sun Header Band
+    meta_col, sun_col = st.columns([9, 3], gap="large")
+    with meta_col:
+        st.markdown(
+            f"""
+            <div class="swiss-card" style="padding:1.15rem 1.35rem;margin-bottom:0.75rem;">
+                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;margin-bottom:0.55rem;">
+                    <span class="swiss-label" style="margin:0;">INTERVIEWIQ REPORT // SESSION #{session.id}</span>
+                    <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
+                        {render_status_badge(archive_note, status_badge_tone)}
+                        {render_status_badge(session.category.upper(), "default")}
+                    </div>
+                </div>
+                <div style="font-size:0.88rem;line-height:1.6;">
+                    <strong>ROLE:</strong> {html.escape(session.role_title)} ·
+                    <strong>DIFFICULTY:</strong> {html.escape(session.difficulty)} ·
+                    <strong>TARGET DURATION:</strong> {session.duration_minutes} min<br>
+                    <strong>DATE:</strong> {html.escape(session.started_at)}
+                    {f" · <strong>COMPLETED:</strong> {html.escape(session.completed_at)}" if session.completed_at else ""}
+                    · <strong>ANSWERED TURNS:</strong> {len(answered_turns)} / {len(turns)}<br>
+                    <strong>TARGET POSITION / JD:</strong> {html.escape(jd_snippet)}
                 </div>
             </div>
-            <div style="font-size:0.86rem;line-height:1.55;">
-                <strong>ROLE:</strong> {html.escape(session.role_title)} ·
-                <strong>DIFFICULTY:</strong> {html.escape(session.difficulty)} ·
-                <strong>TARGET DURATION:</strong> {session.duration_minutes} min<br>
-                <strong>DATE:</strong> {html.escape(session.started_at)}
-                {f" · <strong>COMPLETED:</strong> {html.escape(session.completed_at)}" if session.completed_at else ""}
-                · <strong>ANSWERED TURNS:</strong> {len(answered_turns)} / {len(turns)}<br>
-                <strong>TARGET POSITION / JD:</strong> {html.escape(jd_snippet)}
-            </div>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
+            """,
+            unsafe_allow_html=True,
+        )
+    with sun_col:
+        sun_val = report_rec.overall_score if report_rec is not None else None
+        st.markdown(
+            f'<div style="display:flex;justify-content:center;align-items:center;padding-top:0.2rem;">'
+            f'{score_sun(sun_val, caption="SESSION SCORE")}</div>',
+            unsafe_allow_html=True,
+        )
 
     if session.status != "completed":
         st.warning(
@@ -136,7 +170,7 @@ def render_report_page(
             st.rerun()
 
     if report_rec is None:
-        st.markdown('<div class="swiss-kicker">EVALUATION CONTROLS</div>', unsafe_allow_html=True)
+        st.markdown(section_label("EVALUATION CONTROLS"), unsafe_allow_html=True)
         render_evaluation_controls(
             session_id=session.id,
             user_id=user.id,
@@ -148,7 +182,7 @@ def render_report_page(
         st.markdown(
             """
             <div class="swiss-card-muted" style="margin-top:0.75rem;">
-                <div class="swiss-kicker">NO EVALUATION SAVED YET FOR THIS SESSION</div>
+                <div class="surf-section-label">NO EVALUATION SAVED YET FOR THIS SESSION</div>
                 <p class="swiss-body" style="margin:0;">
                     Click <strong>EVALUATE SESSION ANSWERS</strong> above to score your recorded responses
                     and generate this session's performance report.
@@ -158,21 +192,22 @@ def render_report_page(
             unsafe_allow_html=True,
         )
         if answered_turns:
-            st.markdown('<div class="swiss-kicker" style="margin-top:1rem;">RECORDED RESPONSES AWAITING EVALUATION</div>', unsafe_allow_html=True)
+            st.markdown(section_label("RECORDED RESPONSES AWAITING EVALUATION"), unsafe_allow_html=True)
             for t in answered_turns:
                 st.markdown(
                     f"""
-                    <div class="swiss-card" style="padding:0.85rem 1rem;margin-bottom:0.65rem;">
+                    <div class="swiss-card" style="padding:0.95rem 1.1rem;margin-bottom:0.65rem;">
                         <div class="swiss-label">TURN #{t.turn_number:02d} // {html.escape(t.question_topic)}</div>
                         <div style="font-weight:700;margin:0.25rem 0;">Q: {html.escape(t.question_text)}</div>
-                        <div style="font-size:0.86rem;"><strong>Answer ({html.escape(t.answer_mode)}):</strong> {html.escape(t.answer_text)}</div>
+                        <div style="font-size:0.88rem;"><strong>Answer ({html.escape(t.answer_mode)}):</strong> {html.escape(t.answer_text)}</div>
                     </div>
                     """,
                     unsafe_allow_html=True,
                 )
+        st.markdown(wave_footer(), unsafe_allow_html=True)
         return
 
-    # Completed reports open read-only by default; re-evaluation lives inside an explicit expander.
+    # Completed reports open read-only by default; PDF Export + re-evaluation expander (unchanged logic & keys)
     c_export, c_reeval = st.columns([4, 8], gap="medium")
     with c_export:
         pdf_bytes = PdfExportService.generate_session_report_pdf(
@@ -215,9 +250,9 @@ def render_report_page(
     is_fallback_report = "LOCAL FALLBACK EVALUATION" in report_rec.summary_text
     if is_fallback_report:
         st.markdown(
-            """
-            <div class="swiss-diag-bg" style="border:1.5px solid #000000;border-left:5px solid #FF3000;padding:0.75rem 1rem;margin-bottom:1.25rem;">
-                <span class="swiss-label" style="color:#FF3000;">LOCAL FALLBACK EVALUATION</span>
+            f"""
+            <div style="background:{SAND_LIGHT};border:2px solid {NAVY};border-left:6px solid {TANGERINE};padding:0.75rem 1rem;margin-bottom:1.25rem;">
+                <span class="swiss-label" style="color:{TANGERINE_SMALL} !important;">LOCAL FALLBACK EVALUATION</span>
                 <span class="swiss-body" style="font-size:0.86rem;margin-left:0.5rem;">
                     Generated using deterministic offline heuristics—not equivalent to Gemini AI semantic evaluation.
                 </span>
@@ -231,12 +266,12 @@ def render_report_page(
     with c_score:
         st.markdown(
             f"""
-            <div class="swiss-card-heavy" style="height:100%;">
-                <div class="swiss-kicker">OVERALL RUBRIC SCORE</div>
-                <div style="font-size:3.25rem;font-weight:900;line-height:1;margin:0.4rem 0;">
-                    {report_rec.overall_score:.2f} <span style="font-size:1.3rem;font-weight:700;">/ 5.0</span>
+            <div class="surf-navy-panel" style="height:100%;">
+                <div class="surf-panel-muted">OVERALL RUBRIC SCORE</div>
+                <div style="font-family:{FONT_DISPLAY};font-size:3.5rem;line-height:1;margin:0.45rem 0;color:{TANGERINE};">
+                    {report_rec.overall_score:.2f} <span style="font-size:1.35rem;color:{SAND};">/ 5.0</span>
                 </div>
-                <div class="swiss-body" style="font-size:0.82rem;margin-top:0.65rem;">
+                <div style="font-size:0.84rem;color:{MUTED_ON_NAVY};margin-top:0.55rem;">
                     Arithmetic mean across 6 rubric criteria. Coaching indicator—not a scientific pass/fail grade.
                 </div>
             </div>
@@ -247,7 +282,7 @@ def render_report_page(
         st.markdown(
             f"""
             <div class="swiss-card" style="height:100%;">
-                <div class="swiss-kicker">EXECUTIVE SUMMARY // {html.escape(session.role_title.upper())}</div>
+                {section_label(f"EXECUTIVE SUMMARY // {session.role_title.upper()}")}
                 <p class="swiss-body" style="margin-top:0.35rem;">{html.escape(report_rec.summary_text)}</p>
             </div>
             """,
@@ -256,26 +291,21 @@ def render_report_page(
 
     st.markdown('<hr class="swiss-rule">', unsafe_allow_html=True)
 
-    # Criteria Breakdown Table
-    st.markdown('<div class="swiss-kicker">EXPLAINABLE CRITERIA BREAKDOWN</div>', unsafe_allow_html=True)
+    # Criteria Breakdown Table (navy score_blocks, zero red/green/amber)
+    st.markdown(section_label("EXPLAINABLE CRITERIA BREAKDOWN"), unsafe_allow_html=True)
     criteria_rows = ""
     for criterion, val in criteria_averages.items():
-        pct = min(100, max(0, int((val / 5.0) * 100)))
         criteria_rows += (
             f"<tr>"
-            f"<td style='width:32%;'><strong>{html.escape(criterion)}</strong></td>"
-            f"<td style='width:14%;'><strong>{val:.2f} / 5.0</strong></td>"
-            f"<td>"
-            f"<div style='width:100%;height:12px;background:#F2F2F2;border:1px solid #000000;'>"
-            f"<div style='width:{pct}%;height:100%;background:#000000;'></div>"
-            f"</div>"
-            f"</td>"
+            f"<td style='width:34%;'><strong>{html.escape(criterion)}</strong></td>"
+            f"<td style='width:18%;'><strong>{val:.2f} / 5.0</strong></td>"
+            f"<td>{score_blocks(val)}</td>"
             f"</tr>"
         )
     st.markdown(
         f"""
         <table class="swiss-table" style="margin-bottom:1.5rem;">
-            <thead><tr><th>CRITERION</th><th>MEAN SCORE</th><th>RELATIVE LEVEL</th></tr></thead>
+            <thead><tr><th>CRITERION</th><th>MEAN SCORE</th><th>BLOCKS (1–5)</th></tr></thead>
             <tbody>{criteria_rows}</tbody>
         </table>
         """,
@@ -289,8 +319,8 @@ def render_report_page(
         st.markdown(
             f"""
             <div class="swiss-card">
-                <div class="swiss-kicker">KEY STRENGTHS</div>
-                <ul style="padding-left:1.15rem;margin:0.5rem 0 0 0;">{items_html}</ul>
+                {section_label("KEY STRENGTHS")}
+                <ul style="padding-left:1.15rem;margin:0.45rem 0 0 0;">{items_html}</ul>
             </div>
             """,
             unsafe_allow_html=True,
@@ -300,8 +330,8 @@ def render_report_page(
         st.markdown(
             f"""
             <div class="swiss-card-muted">
-                <div class="swiss-kicker">AREAS FOR IMPROVEMENT</div>
-                <ul style="padding-left:1.15rem;margin:0.5rem 0 0 0;">{items_html}</ul>
+                {section_label("AREAS FOR IMPROVEMENT")}
+                <ul style="padding-left:1.15rem;margin:0.45rem 0 0 0;">{items_html}</ul>
             </div>
             """,
             unsafe_allow_html=True,
@@ -319,28 +349,25 @@ def render_report_page(
             evaluated_turn_pairs.append((turn, parsed_eval))
 
     if evaluated_turn_pairs:
-        st.markdown('<div class="swiss-kicker">QUESTION-WISE SCORE DISTRIBUTION</div>', unsafe_allow_html=True)
+        st.markdown(section_label("QUESTION-WISE SCORE DISTRIBUTION"), unsafe_allow_html=True)
         q_labels = [f"T#{t.turn_number:02d} ({t.question_topic[:18]})" for t, _ in evaluated_turn_pairs]
         q_scores = [ev.overall_turn_score for _, ev in evaluated_turn_pairs]
-        min_q = min(q_scores)
-        q_colors = ["#FF3000" if (s < 3.0 or (len(q_scores) > 1 and s == min_q)) else "#000000" for s in q_scores]
+        # Latest bar highlighted in tangerine; others in navy (no semantic red/green/amber)
+        q_colors = [NAVY] * max(0, len(q_scores) - 1) + ([TANGERINE] if q_scores else [])
         fig_q = go.Figure(
             go.Bar(
                 x=q_labels,
                 y=q_scores,
-                marker={"color": q_colors},
+                marker={"color": q_colors, "line": {"color": NAVY, "width": 1.5}},
                 text=[f"{s:.2f}" for s in q_scores],
                 textposition="outside",
             )
         )
         fig_q.update_layout(
-            plot_bgcolor="#FFFFFF",
-            paper_bgcolor="#FFFFFF",
-            font={"family": "Inter, sans-serif", "color": "#000000", "size": 12},
+            **PLOTLY_BASE_LAYOUT,
             margin={"l": 40, "r": 20, "t": 25, "b": 40},
-            yaxis={"range": [0, 5.4], "gridcolor": "#E5E5E5", "linecolor": "#000000", "linewidth": 1.5},
-            xaxis={"linecolor": "#000000", "linewidth": 1.5},
-            showlegend=False,
+            yaxis={"range": [0, 5.4], "gridcolor": SAND_DARK, "linecolor": NAVY, "linewidth": 2},
+            xaxis={"linecolor": NAVY, "linewidth": 2},
             height=260,
         )
         st.plotly_chart(fig_q, use_container_width=True, config={"displayModeBar": False})
@@ -354,17 +381,17 @@ def render_report_page(
             weak_html = ""
             for wt, wev in weak_pairs:
                 weak_html += (
-                    f"<div style='border-top:1px solid #000000;padding-top:0.55rem;margin-top:0.55rem;'>"
-                    f"<div class='swiss-label' style='color:#FF3000;'>TURN #{wt.turn_number:02d} · {html.escape(wt.question_topic)} · MEAN {wev.overall_turn_score:.2f}/5.00</div>"
-                    f"<div style='font-size:0.86rem;margin-top:0.2rem;'><strong>IMPROVEMENT TARGET:</strong> {html.escape(wev.improvements)}</div>"
-                    f"<div style='font-size:0.84rem;margin-top:0.2rem;'><strong>SUGGESTED STRUCTURE:</strong> {html.escape(wev.example_structure)}</div>"
+                    f"<div style='border-top:1px solid {NAVY_RULE_30};padding-top:0.55rem;margin-top:0.55rem;'>"
+                    f"<div class='swiss-label' style='color:{TANGERINE_SMALL} !important;'>TURN #{wt.turn_number:02d} · {html.escape(wt.question_topic)} · MEAN {wev.overall_turn_score:.2f}/5.00</div>"
+                    f"<div style='font-size:0.88rem;margin-top:0.2rem;'><strong>IMPROVEMENT TARGET:</strong> {html.escape(wev.improvements)}</div>"
+                    f"<div style='font-size:0.86rem;margin-top:0.2rem;'><strong>SUGGESTED STRUCTURE:</strong> {html.escape(wev.example_structure)}</div>"
                     f"</div>"
                 )
             st.markdown(
                 f"""
-                <div class="swiss-card-muted" style="border-left:5px solid #FF3000;margin-bottom:1.25rem;">
-                    <div class="swiss-kicker">WEAK-ANSWER REVISION PRIORITY</div>
-                    <p class="swiss-body" style="font-size:0.84rem;margin:0;">
+                <div class="swiss-card-muted" style="border-left:6px solid {TANGERINE};margin-bottom:1.25rem;">
+                    {section_label("WEAK-ANSWER REVISION PRIORITY")}
+                    <p class="swiss-body" style="font-size:0.86rem;margin:0;">
                         Lowest-scoring responses flagged for targeted re-practice (grounded strictly in your submitted answers):
                     </p>
                     {weak_html}
@@ -377,9 +404,9 @@ def render_report_page(
     if gap_analysis is not None and gap_analysis.missing_or_gap_skills:
         st.markdown(
             f"""
-            <div class="swiss-card" style="padding:0.9rem 1.1rem;margin-bottom:1.25rem;">
-                <div class="swiss-kicker">JD SKILL GAPS &amp; REVISION CONTEXT</div>
-                <div style="font-size:0.86rem;">
+            <div class="swiss-card" style="padding:1rem 1.25rem;margin-bottom:1.25rem;">
+                {section_label("JD SKILL GAPS & REVISION CONTEXT")}
+                <div style="font-size:0.88rem;">
                     <strong>MATCHED SKILLS:</strong> {html.escape(', '.join(gap_analysis.matched_skills[:6]) or 'None verified')} <br>
                     <strong>GAP / UNVERIFIED SKILLS TO REVISE:</strong> {html.escape(', '.join(gap_analysis.missing_or_gap_skills[:6]))}
                 </div>
@@ -389,7 +416,7 @@ def render_report_page(
         )
 
     # Question-Wise Evaluations
-    st.markdown('<div class="swiss-kicker">QUESTION-WISE EVALUATION</div>', unsafe_allow_html=True)
+    st.markdown(section_label("QUESTION-WISE EVALUATION"), unsafe_allow_html=True)
     for turn, parsed_eval in evaluated_turn_pairs:
         render_turn_evaluation_card(turn, parsed_eval)
 
@@ -400,10 +427,10 @@ def render_report_page(
     with sp_col:
         if speech_summary is None:
             st.markdown(
-                """
+                f"""
                 <div class="swiss-card">
-                    <div class="swiss-kicker">SPEECH ANALYSIS OBSERVATIONS</div>
-                    <p class="swiss-body" style="font-size:0.86rem;margin:0;">
+                    {section_label("SPEECH ANALYSIS OBSERVATIONS")}
+                    <p class="swiss-body" style="font-size:0.88rem;margin:0;">
                         No spoken recordings were submitted in this session (text mode used).
                     </p>
                 </div>
@@ -420,17 +447,29 @@ def render_report_page(
             st.markdown(
                 f"""
                 <div class="swiss-card">
-                    <div class="swiss-kicker">SPEECH ANALYSIS OBSERVATIONS</div>
+                    {section_label("SPEECH ANALYSIS OBSERVATIONS")}
+                    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:0.75rem;margin:0.5rem 0 0.75rem 0;">
+                        <div style="border-top:2px solid {NAVY};padding-top:0.35rem;">
+                            <div class="surf-section-label">ACTIVE WPM</div>
+                            <div class="surf-anton-num" style="font-size:2rem !important;">{speech_summary['avg_active_speaking_wpm']}</div>
+                        </div>
+                        <div style="border-top:2px solid {NAVY};padding-top:0.35rem;">
+                            <div class="surf-section-label">PAUSES (&ge;1S)</div>
+                            <div class="surf-anton-num" style="font-size:2rem !important;">{speech_summary['significant_pause_count']}</div>
+                        </div>
+                        <div style="border-top:2px solid {NAVY};padding-top:0.35rem;">
+                            <div class="surf-section-label">FILLERS</div>
+                            <div class="surf-anton-num" style="font-size:2rem !important;">{speech_summary['total_fillers']}</div>
+                        </div>
+                    </div>
                     <div style="font-size:0.86rem;line-height:1.55;">
                         <strong>SPOKEN TURNS:</strong> {speech_summary['spoken_turns']} ·
-                        <strong>TOTAL DURATION:</strong> {speech_summary['total_duration_seconds']}s<br>
-                        <strong>OVERALL PACE:</strong> {speech_summary['avg_overall_wpm']} WPM ·
-                        <strong>ACTIVE PACE:</strong> {speech_summary['avg_active_speaking_wpm']} WPM<br>
-                        <strong>PAUSES (&ge;1.0s):</strong> {speech_summary['significant_pause_count']} ({speech_summary['total_pause_seconds']}s)<br>
-                        <strong>FILLERS:</strong> {speech_summary['total_fillers']} ({html.escape(filler_str)})<br>
+                        <strong>DURATION:</strong> {speech_summary['total_duration_seconds']}s ·
+                        <strong>OVERALL PACE:</strong> {speech_summary['avg_overall_wpm']} WPM<br>
+                        <strong>FILLER DETAIL:</strong> {html.escape(filler_str)} ·
                         <strong>STT ENGINE:</strong> {html.escape(', '.join(speech_summary['engines_used']))}
                     </div>
-                    <div style="font-size:0.78rem;border-top:1px solid #000000;padding-top:0.4rem;margin-top:0.45rem;">
+                    <div style="font-size:0.78rem;border-top:1px solid {NAVY_RULE_30};padding-top:0.4rem;margin-top:0.45rem;">
                         {html.escape(str(speech_summary['limitation_notice']))}
                     </div>
                 </div>
@@ -440,10 +479,10 @@ def render_report_page(
     with vis_col:
         if vision_summary is None:
             st.markdown(
-                """
+                f"""
                 <div class="swiss-card">
-                    <div class="swiss-kicker">VISUAL PRESENTATION OBSERVATIONS</div>
-                    <p class="swiss-body" style="font-size:0.86rem;margin:0;">
+                    {section_label("VISUAL PRESENTATION OBSERVATIONS")}
+                    <p class="swiss-body" style="font-size:0.88rem;margin:0;">
                         No opt-in camera snapshots were captured in this session.
                     </p>
                 </div>
@@ -454,7 +493,7 @@ def render_report_page(
             st.markdown(
                 f"""
                 <div class="swiss-card">
-                    <div class="swiss-kicker">VISUAL PRESENTATION OBSERVATIONS</div>
+                    {section_label("VISUAL PRESENTATION OBSERVATIONS")}
                     <div style="font-size:0.86rem;line-height:1.55;">
                         <strong>SNAPSHOTS ANALYSED:</strong> {vision_summary['snapshots_analyzed']} ·
                         <strong>FACE VISIBLE:</strong> {vision_summary['face_visible_snapshots']} ·
@@ -463,7 +502,7 @@ def render_report_page(
                         <strong>CAMERA FACING:</strong> {html.escape(str(vision_summary['latest_facing_observation']))}<br>
                         <strong>POSTURE:</strong> {html.escape(str(vision_summary['latest_posture_observation']))}
                     </div>
-                    <div style="font-size:0.78rem;border-top:1px solid #000000;padding-top:0.4rem;margin-top:0.45rem;">
+                    <div style="font-size:0.78rem;border-top:1px solid {NAVY_RULE_30};padding-top:0.4rem;margin-top:0.45rem;">
                         {html.escape(str(vision_summary['limitation_notice']))}
                     </div>
                 </div>
@@ -475,15 +514,15 @@ def render_report_page(
     steps_html = "".join(f"<li>{html.escape(n)}</li>" for n in next_steps)
     st.markdown(
         f"""
-        <div class="swiss-card-heavy">
-            <div class="swiss-kicker">RECOMMENDED TOPICS &amp; NEXT STEPS</div>
-            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:1.25rem;margin-top:0.5rem;">
+        <div class="surf-navy-panel">
+            <div class="surf-panel-muted">RECOMMENDED TOPICS &amp; NEXT STEPS</div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:1.25rem;margin-top:0.65rem;">
                 <div>
-                    <div class="swiss-label">STUDY TOPICS</div>
+                    <div style="font-size:11px;font-weight:700;letter-spacing:1.5px;color:{TANGERINE};">STUDY TOPICS</div>
                     <ul style="padding-left:1.15rem;margin-top:0.4rem;">{topics_html}</ul>
                 </div>
                 <div>
-                    <div class="swiss-label">NEXT PRACTICE ACTIONS</div>
+                    <div style="font-size:11px;font-weight:700;letter-spacing:1.5px;color:{TANGERINE};">NEXT PRACTICE ACTIONS</div>
                     <ul style="padding-left:1.15rem;margin-top:0.4rem;">{steps_html}</ul>
                 </div>
             </div>
@@ -491,28 +530,30 @@ def render_report_page(
         """,
         unsafe_allow_html=True,
     )
+    st.markdown(wave_footer(), unsafe_allow_html=True)
 
 
 def _render_sample_report_preview() -> None:
-    """Render the clearly labelled Phase 1 sample report when no real sessions exist yet."""
+    """Render the clearly labelled sample report when no real sessions exist yet."""
     report = SAMPLE_REPORT
     render_page_header(
         "06",
         "INTERVIEW PERFORMANCE REPORT",
         f"{report.role_title} · {report.category} · {report.date_label}",
+        accent_subtitle="SAMPLE PREVIEW",
     )
-    render_sample_banner("SAMPLE PERFORMANCE REPORT — PHASE 1 PREVIEW")
+    render_sample_banner("SAMPLE PERFORMANCE REPORT — PREVIEW")
 
-    c_score, c_summary = st.columns([4, 8], gap="large")
+    c_score, c_summary, c_sun = st.columns([3, 6, 3], gap="large")
     with c_score:
         st.markdown(
             f"""
-            <div class="swiss-card-heavy" style="height:100%;">
-                <div class="swiss-kicker">OVERALL RUBRIC SCORE</div>
-                <div style="font-size:3.25rem;font-weight:900;line-height:1;margin:0.4rem 0;">
-                    {report.overall_score:.1f} <span style="font-size:1.3rem;font-weight:700;">/ 5.0</span>
+            <div class="surf-navy-panel" style="height:100%;">
+                <div class="surf-panel-muted">OVERALL RUBRIC SCORE</div>
+                <div style="font-family:{FONT_DISPLAY};font-size:3.25rem;line-height:1;margin:0.4rem 0;color:{TANGERINE};">
+                    {report.overall_score:.1f} <span style="font-size:1.3rem;color:{SAND};">/ 5.0</span>
                 </div>
-                <div class="swiss-body" style="font-size:0.82rem;margin-top:0.65rem;">
+                <div style="font-size:0.82rem;color:{MUTED_ON_NAVY};margin-top:0.55rem;">
                     Mean across 6 structured criteria. Indicative coaching metric—not a scientific pass/fail score.
                 </div>
             </div>
@@ -523,34 +564,35 @@ def _render_sample_report_preview() -> None:
         st.markdown(
             f"""
             <div class="swiss-card" style="height:100%;">
-                <div class="swiss-kicker">EXECUTIVE SUMMARY</div>
+                {section_label("EXECUTIVE SUMMARY")}
                 <p class="swiss-body" style="margin-top:0.35rem;">{html.escape(report.summary)}</p>
             </div>
             """,
             unsafe_allow_html=True,
         )
+    with c_sun:
+        st.markdown(
+            f'<div style="display:flex;justify-content:center;align-items:center;">'
+            f'{score_sun(report.overall_score, caption="SAMPLE SCORE")}</div>',
+            unsafe_allow_html=True,
+        )
 
     st.markdown('<hr class="swiss-rule">', unsafe_allow_html=True)
 
-    st.markdown('<div class="swiss-kicker">EXPLAINABLE CRITERIA BREAKDOWN</div>', unsafe_allow_html=True)
+    st.markdown(section_label("EXPLAINABLE CRITERIA BREAKDOWN"), unsafe_allow_html=True)
     criteria_rows = ""
     for criterion, val in report.criteria_averages.items():
-        pct = min(100, max(0, int((val / 5.0) * 100)))
         criteria_rows += (
             f"<tr>"
-            f"<td style='width:32%;'><strong>{html.escape(criterion)}</strong></td>"
-            f"<td style='width:14%;'><strong>{val:.1f} / 5.0</strong></td>"
-            f"<td>"
-            f"<div style='width:100%;height:12px;background:#F2F2F2;border:1px solid #000000;'>"
-            f"<div style='width:{pct}%;height:100%;background:#000000;'></div>"
-            f"</div>"
-            f"</td>"
+            f"<td style='width:34%;'><strong>{html.escape(criterion)}</strong></td>"
+            f"<td style='width:18%;'><strong>{val:.1f} / 5.0</strong></td>"
+            f"<td>{score_blocks(val)}</td>"
             f"</tr>"
         )
     st.markdown(
         f"""
         <table class="swiss-table" style="margin-bottom:1.5rem;">
-            <thead><tr><th>CRITERION</th><th>SCORE</th><th>RELATIVE LEVEL</th></tr></thead>
+            <thead><tr><th>CRITERION</th><th>SCORE</th><th>BLOCKS (1–5)</th></tr></thead>
             <tbody>{criteria_rows}</tbody>
         </table>
         """,
@@ -563,7 +605,7 @@ def _render_sample_report_preview() -> None:
         st.markdown(
             f"""
             <div class="swiss-card">
-                <div class="swiss-kicker">KEY STRENGTHS</div>
+                {section_label("KEY STRENGTHS")}
                 <ul style="padding-left:1.15rem;margin:0.5rem 0 0 0;">{items_html}</ul>
             </div>
             """,
@@ -574,7 +616,7 @@ def _render_sample_report_preview() -> None:
         st.markdown(
             f"""
             <div class="swiss-card-muted">
-                <div class="swiss-kicker">AREAS FOR IMPROVEMENT</div>
+                {section_label("AREAS FOR IMPROVEMENT")}
                 <ul style="padding-left:1.15rem;margin:0.5rem 0 0 0;">{items_html}</ul>
             </div>
             """,
@@ -583,7 +625,7 @@ def _render_sample_report_preview() -> None:
 
     st.markdown('<hr class="swiss-rule">', unsafe_allow_html=True)
 
-    st.markdown('<div class="swiss-kicker">QUESTION-WISE FEEDBACK</div>', unsafe_allow_html=True)
+    st.markdown(section_label("QUESTION-WISE FEEDBACK"), unsafe_allow_html=True)
     for turn in report.turns:
         badge = (
             render_status_badge("FOLLOW-UP", "accent")
@@ -598,9 +640,11 @@ def _render_sample_report_preview() -> None:
                     <span class="swiss-label">Q{turn.turn_number:02d} // {html.escape(turn.topic)}</span>
                     {badge}
                 </div>
-                <div style="font-weight:700;font-size:1rem;margin-bottom:0.6rem;">{html.escape(turn.question)}</div>
-                <div style="background:#F2F2F2;border-left:3px solid #000000;padding:0.75rem;margin-bottom:0.75rem;font-size:0.9rem;">
-                    <strong>YOUR RESPONSE EXCERPT:</strong> {html.escape(turn.answer_excerpt)}
+                <div class="surf-navy-panel" style="padding:0.9rem 1.1rem;margin-bottom:0.75rem;">
+                    <div style="font-weight:700;color:{SAND};margin-bottom:0.4rem;">{html.escape(turn.question)}</div>
+                    <div style="font-size:0.88rem;color:{SAND};border-top:1px solid rgba(232,220,190,0.3);padding-top:0.4rem;">
+                        <strong>YOUR RESPONSE EXCERPT:</strong> {html.escape(turn.answer_excerpt)}
+                    </div>
                 </div>
                 <div style="font-size:0.82rem;margin-bottom:0.5rem;"><strong>RUBRIC:</strong> {html.escape(score_summary)}</div>
                 <div style="font-size:0.9rem;margin-bottom:0.35rem;"><strong>STRENGTH:</strong> {html.escape(turn.strengths)}</div>
@@ -620,7 +664,7 @@ def _render_sample_report_preview() -> None:
         st.markdown(
             f"""
             <div class="swiss-card">
-                <div class="swiss-kicker">SPEECH ANALYSIS OBSERVATIONS</div>
+                {section_label("SPEECH ANALYSIS OBSERVATIONS")}
                 {sp_rows}
             </div>
             """,
@@ -634,7 +678,7 @@ def _render_sample_report_preview() -> None:
         st.markdown(
             f"""
             <div class="swiss-card">
-                <div class="swiss-kicker">VISUAL PRESENTATION OBSERVATIONS</div>
+                {section_label("VISUAL PRESENTATION OBSERVATIONS")}
                 {vis_rows}
             </div>
             """,
@@ -645,15 +689,15 @@ def _render_sample_report_preview() -> None:
     steps_html = "".join(f"<li>{html.escape(n)}</li>" for n in report.next_steps)
     st.markdown(
         f"""
-        <div class="swiss-card-heavy">
-            <div class="swiss-kicker">RECOMMENDED TOPICS &amp; NEXT STEPS</div>
+        <div class="surf-navy-panel">
+            <div class="surf-panel-muted">RECOMMENDED TOPICS &amp; NEXT STEPS</div>
             <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:1.25rem;margin-top:0.5rem;">
                 <div>
-                    <div class="swiss-label">STUDY TOPICS</div>
+                    <div style="font-size:11px;font-weight:700;letter-spacing:1.5px;color:{TANGERINE};">STUDY TOPICS</div>
                     <ul style="padding-left:1.15rem;margin-top:0.4rem;">{topics_html}</ul>
                 </div>
                 <div>
-                    <div class="swiss-label">NEXT PRACTICE ACTIONS</div>
+                    <div style="font-size:11px;font-weight:700;letter-spacing:1.5px;color:{TANGERINE};">NEXT PRACTICE ACTIONS</div>
                     <ul style="padding-left:1.15rem;margin-top:0.4rem;">{steps_html}</ul>
                 </div>
             </div>
@@ -661,3 +705,4 @@ def _render_sample_report_preview() -> None:
         """,
         unsafe_allow_html=True,
     )
+    st.markdown(wave_footer(), unsafe_allow_html=True)

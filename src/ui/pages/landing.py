@@ -1,22 +1,36 @@
-"""Screen 1: Landing / Welcome page following Swiss International Style."""
+"""Screen 1: Landing / Welcome page styled in the Surf-Club editorial theme."""
 
 from __future__ import annotations
 
 import streamlit as st
 
+from src.ui.components import section_label, sticker, wave_footer
+from src.ui.theme import (
+    FONT_DISPLAY,
+    MUTED_ON_NAVY,
+    NAVY,
+    SAND,
+    TANGERINE,
+    TANGERINE_TEXT,
+    inject_css,
+)
 from src.utils.icons import lucide_icon
 
 
 def render_landing_page() -> None:
-    """Render the typographic Swiss hero, CTAs, and feature architecture."""
-    # Top masthead
+    """Render the typographic editorial hero, CTAs, and feature architecture."""
+    inject_css()
+
+    # Editorial Top Bar
     st.markdown(
-        """
-        <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #000000;padding-bottom:0.85rem;margin-bottom:2rem;">
-            <div style="font-weight:900;font-size:1rem;letter-spacing:0.06em;text-transform:uppercase;">
-                AI INTERVIEW COACH <span style="color:#FF3000;">// 01</span>
+        f"""
+        <div class="surf-navbar" style="margin-bottom:2rem;">
+            <div class="surf-logo">
+                <span style="color:{TANGERINE};">INTERVIEW</span><span style="color:{SAND};">IQ</span>
             </div>
-            <div class="swiss-label">FOR STUDENTS &amp; FRESHERS</div>
+            <div style="font-size:11px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:{MUTED_ON_NAVY};">
+                FOR STUDENTS &amp; FRESHERS
+            </div>
         </div>
         """,
         unsafe_allow_html=True,
@@ -27,10 +41,13 @@ def render_landing_page() -> None:
 
     with col_hero:
         st.markdown(
-            """
-            <div class="swiss-grid-bg" style="border:2px solid #000000;padding:2.25rem 2rem;margin-bottom:1.25rem;">
-                <div class="swiss-kicker">01 // OBJECTIVE INTERVIEW PREPARATION</div>
-                <h1 class="swiss-hero-title">PRACTICE REAL INTERVIEWS WITH STRUCTURED FEEDBACK.</h1>
+            f"""
+            <div class="swiss-card" style="padding:2.25rem 2rem;margin-bottom:1.25rem;">
+                {section_label("01 // OBJECTIVE INTERVIEW PREPARATION")}
+                <h1 class="surf-display">
+                    PRACTICE REAL INTERVIEWS WITH STRUCTURED FEEDBACK.
+                    <span class="surf-display-accent">PREPARE WITH CLARITY.</span>
+                </h1>
                 <p class="swiss-body" style="max-width:58ch;font-size:1.05rem;margin-bottom:0;">
                     Simulate technical, HR, and behavioural interviews tailored to your resume and target job
                     description. Receive explainable rubric evaluations, optional speech pacing observations,
@@ -52,25 +69,28 @@ def render_landing_page() -> None:
 
     with col_spec:
         st.markdown(
-            """
-            <div class="swiss-dot-bg" style="border:2px solid #000000;padding:1.5rem;height:100%;">
-                <div class="swiss-kicker">SYSTEM SPECIFICATION</div>
-                <hr class="swiss-rule-thin">
+            f"""
+            <div class="surf-navy-panel" style="height:100%;">
+                <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:0.75rem;">
+                    <div class="surf-panel-muted">SYSTEM SPECIFICATION</div>
+                    {sticker("6 CRITERIA")}
+                </div>
+                <hr style="border:none;border-top:1px solid rgba(232,220,190,0.3);margin:0.85rem 0;">
                 <div style="margin-bottom:1rem;">
-                    <div class="swiss-label">01 / ADAPTIVE ENGINE</div>
-                    <div class="swiss-body" style="font-size:0.88rem;margin-top:0.2rem;">
+                    <div style="font-size:11px;font-weight:700;letter-spacing:1.4px;color:{TANGERINE};">01 / ADAPTIVE ENGINE</div>
+                    <div style="font-size:0.88rem;margin-top:0.2rem;color:{SAND};">
                         Role-specific prompts with contextual follow-up questions.
                     </div>
                 </div>
                 <div style="margin-bottom:1rem;">
-                    <div class="swiss-label">02 / TRANSPARENT RUBRIC</div>
-                    <div class="swiss-body" style="font-size:0.88rem;margin-top:0.2rem;">
+                    <div style="font-size:11px;font-weight:700;letter-spacing:1.4px;color:{TANGERINE};">02 / TRANSPARENT RUBRIC</div>
+                    <div style="font-size:0.88rem;margin-top:0.2rem;color:{SAND};">
                         6 explainable criteria—no opaque scores or fabricated advice.
                     </div>
                 </div>
                 <div>
-                    <div class="swiss-label">03 / PRIVACY BY DESIGN</div>
-                    <div class="swiss-body" style="font-size:0.88rem;margin-top:0.2rem;">
+                    <div style="font-size:11px;font-weight:700;letter-spacing:1.4px;color:{TANGERINE};">03 / PRIVACY BY DESIGN</div>
+                    <div style="font-size:0.88rem;margin-top:0.2rem;color:{SAND};">
                         Opt-in audio/camera analysis with full user data deletion.
                     </div>
                 </div>
@@ -82,7 +102,7 @@ def render_landing_page() -> None:
     st.markdown('<hr class="swiss-rule">', unsafe_allow_html=True)
 
     # 3-Column Feature Grid
-    st.markdown('<div class="swiss-kicker">02 // CORE CAPABILITIES</div>', unsafe_allow_html=True)
+    st.markdown(section_label("02 // CORE CAPABILITIES"), unsafe_allow_html=True)
     c1, c2, c3 = st.columns(3, gap="medium")
 
     features = [
@@ -108,18 +128,18 @@ def render_landing_page() -> None:
 
     for col, (idx, title, icon_name, desc) in zip((c1, c2, c3), features):
         with col:
-            icon_svg = lucide_icon(icon_name, size=20, color="#FF3000")
+            icon_svg = lucide_icon(icon_name, size=20, color=NAVY)
             st.markdown(
                 f"""
                 <div class="swiss-card" style="min-height:190px;">
                     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.8rem;">
-                        <span class="swiss-kicker" style="margin:0;">{idx}</span>
+                        <span style="font-family:{FONT_DISPLAY};font-size:1.25rem;color:{TANGERINE_TEXT};">{idx}</span>
                         {icon_svg}
                     </div>
-                    <div style="font-weight:900;font-size:1.05rem;text-transform:uppercase;margin-bottom:0.5rem;">
+                    <div style="font-family:{FONT_DISPLAY};font-size:1.35rem;letter-spacing:0.015em;text-transform:uppercase;margin-bottom:0.45rem;color:{NAVY};">
                         {title}
                     </div>
-                    <p class="swiss-body" style="font-size:0.9rem;margin:0;">{desc}</p>
+                    <p class="swiss-body" style="font-size:0.92rem;margin:0;">{desc}</p>
                 </div>
                 """,
                 unsafe_allow_html=True,
@@ -127,9 +147,9 @@ def render_landing_page() -> None:
 
     if st.session_state.get("show_features_detail", False):
         st.markdown(
-            """
+            f"""
             <div class="swiss-card-muted">
-                <div class="swiss-kicker">DETAILED MODULE MATRIX</div>
+                {section_label("DETAILED MODULE MATRIX")}
                 <table class="swiss-table">
                     <thead>
                         <tr>
@@ -160,3 +180,5 @@ def render_landing_page() -> None:
             """,
             unsafe_allow_html=True,
         )
+
+    st.markdown(wave_footer(), unsafe_allow_html=True)
