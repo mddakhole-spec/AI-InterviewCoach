@@ -10,6 +10,18 @@ from src.db.models import InterviewTurn, User
 from src.services.evaluation_service import EvaluationService, PersistedTurnEvaluation
 from src.services.speech_service import SpeechMetrics, SpeechService
 from src.services.vision_service import VisionMetrics, VisionService
+from src.ui.theme import (
+    FONT_DISPLAY,
+    MUTED,
+    MUTED_ON_NAVY,
+    NAVY,
+    NAVY_RULE_30,
+    SAND,
+    SAND_DARK,
+    SAND_LIGHT,
+    TANGERINE,
+    TANGERINE_TEXT,
+)
 from src.utils.icons import lucide_icon
 
 NAV_ITEMS: list[tuple[str, str, str]] = [
@@ -22,17 +34,127 @@ NAV_ITEMS: list[tuple[str, str, str]] = [
 ]
 
 
-def render_page_header(section_number: str, title: str, subtitle: str = "") -> None:
-    """Render an uppercase Swiss page header with section index in Swiss Red."""
+def section_label(text: str) -> str:
+    """Return escaped uppercase muted section label HTML."""
+    return f'<div class="surf-section-label">{html.escape(text)}</div>'
+
+
+def sticker(text: str) -> str:
+    """Return escaped ~88px rotated tangerine sticker badge."""
+    return f'<div class="surf-sticker">{html.escape(text)}</div>'
+
+
+def score_blocks(score: float, max_score: int = 5) -> str:
+    """Return a 5-block navy score bar on sand-dark tracks (no semantic red/green/amber)."""
+    filled = max(0, min(max_score, int(round(score))))
+    blocks = []
+    for idx in range(max_score):
+        cls = "surf-score-block surf-score-block-filled" if idx < filled else "surf-score-block"
+        blocks.append(f'<span class="{cls}"></span>')
+    return (
+        f'<span class="surf-score-blocks" role="img" '
+        f'aria-label="Score {score:.1f} out of {max_score}">'
+        + "".join(blocks)
+        + "</span>"
+    )
+
+
+def nav_bar(active: str) -> str:
+    """Return full-width navy editorial masthead matching active screen state."""
+    pills = []
+    for key, label, _icon in NAV_ITEMS:
+        cls = "surf-nav-item surf-nav-item-active" if key == active else "surf-nav-item"
+        pills.append(f'<span class="{cls}">{html.escape(label)}</span>')
+    return (
+        f'<div class="surf-navbar">'
+        f'<div class="surf-logo">'
+        f'<span style="color:{TANGERINE};">INTERVIEW</span>'
+        f'<span style="color:{SAND};">IQ</span>'
+        f'</div>'
+        f'<div class="surf-nav-links">{"".join(pills)}</div>'
+        f'</div>'
+    )
+
+
+def score_sun(score: float | None, caption: str = "AVG SCORE") -> str:
+    """Return inline Score Sun SVG (tangerine circle, sand horizontal stripes, Anton navy numeral)."""
+    display_val = f"{score:.1f}" if score is not None else "—"
+    aria = f"{caption}: {display_val} out of 5.0"
+    safe_cap = html.escape(caption.upper())
+    return (
+        f'<svg viewBox="0 0 180 180" width="168" height="168" role="img" aria-label="{html.escape(aria)}" '
+        f'style="display:block;max-width:100%;height:auto;">'
+        f'<defs><clipPath id="sunCircleClip"><circle cx="90" cy="90" r="82"/></clipPath></defs>'
+        f'<circle cx="90" cy="90" r="82" fill="{TANGERINE}" stroke="{NAVY}" stroke-width="3"/>'
+        f'<g clip-path="url(#sunCircleClip)">'
+        f'<rect x="0" y="106" width="180" height="4" fill="{SAND}"/>'
+        f'<rect x="0" y="118" width="180" height="6" fill="{SAND}"/>'
+        f'<rect x="0" y="132" width="180" height="9" fill="{SAND}"/>'
+        f'<rect x="0" y="150" width="180" height="14" fill="{SAND}"/>'
+        f'</g>'
+        f'<text x="90" y="34" text-anchor="middle" fill="{NAVY}" '
+        f'font-family="Inter, sans-serif" font-size="10" font-weight="700" letter-spacing="1.6">{safe_cap}</text>'
+        f'<text x="90" y="91" text-anchor="middle" fill="{NAVY}" '
+        f'font-family="Anton, Impact, sans-serif" font-size="50">{html.escape(display_val)}</text>'
+        f'</svg>'
+    )
+
+
+def surfboard_progress(current: int, total: int) -> str:
+    """Return wavy navy line SVG with a tilted tangerine surfboard positioned at current/total."""
+    safe_total = max(1, int(total))
+    ratio = max(0.0, min(1.0, float(current) / float(safe_total)))
+    board_x = 30.0 + ratio * 540.0
+    return (
+        f'<svg viewBox="0 0 600 58" width="100%" height="58" role="img" '
+        f'aria-label="Interview progress {current} of {safe_total} core questions" '
+        f'style="display:block;overflow:visible;">'
+        f'<path d="M 10 34 Q 85 18 160 34 T 310 34 T 460 34 T 590 34" '
+        f'fill="none" stroke="{NAVY}" stroke-width="3" stroke-linecap="round"/>'
+        f'<g transform="translate({board_x:.1f}, 24) rotate(-14)">'
+        f'<ellipse cx="0" cy="0" rx="28" ry="10" fill="{TANGERINE}" stroke="{NAVY}" stroke-width="2.5"/>'
+        f'<line x1="-22" y1="0" x2="22" y2="0" stroke="{NAVY}" stroke-width="2.5"/>'
+        f'</g>'
+        f'</svg>'
+    )
+
+
+def wave_footer() -> str:
+    """Return decorative ~56px full-width navy wave footer band with dashed sand wave line."""
+    return (
+        f'<div style="margin-top:2.25rem;" aria-hidden="true">'
+        f'<svg viewBox="0 0 1200 56" preserveAspectRatio="none" width="100%" height="56" '
+        f'style="display:block;border-top:2px solid {NAVY};">'
+        f'<rect x="0" y="0" width="1200" height="56" fill="{NAVY}"/>'
+        f'<path d="M -20 30 Q 130 10 280 30 T 580 30 T 880 30 T 1180 30 T 1480 30" '
+        f'fill="none" stroke="{SAND}" stroke-width="2.5" stroke-dasharray="10 8"/>'
+        f'</svg>'
+        f'</div>'
+    )
+
+
+def render_page_header(
+    section_number: str,
+    title: str,
+    subtitle: str = "",
+    accent_subtitle: str = "",
+) -> None:
+    """Render an editorial two-tone Anton page header with section index."""
     safe_num = html.escape(section_number)
     safe_title = html.escape(title)
     safe_sub = html.escape(subtitle)
-    sub_html = f'<p class="swiss-body" style="margin:0.5rem 0 0 0;max-width:68ch;">{safe_sub}</p>' if subtitle else ""
+    accent_html = (
+        f'<span class="surf-display-accent" style="font-family:{FONT_DISPLAY};font-size:0.78em;margin-top:0.1rem;">'
+        f'{html.escape(accent_subtitle)}</span>'
+        if accent_subtitle
+        else ""
+    )
+    sub_html = f'<p class="swiss-body" style="margin:0.55rem 0 0 0;max-width:68ch;">{safe_sub}</p>' if subtitle else ""
     st.markdown(
         f"""
-        <div style="border-bottom:2px solid #000000;padding-bottom:1rem;margin-bottom:1.5rem;">
-            <div class="swiss-kicker">SECTION {safe_num}</div>
-            <h1 class="swiss-page-title">{safe_title}</h1>
+        <div style="border-bottom:2px solid {NAVY};padding-bottom:1rem;margin-bottom:1.5rem;">
+            {section_label(f"SECTION {safe_num}")}
+            <h1 class="surf-page-title">{safe_title}{accent_html}</h1>
             {sub_html}
         </div>
         """,
@@ -40,18 +162,18 @@ def render_page_header(section_number: str, title: str, subtitle: str = "") -> N
     )
 
 
-def render_sample_banner(phase_note: str = "SAMPLE DATA — PHASE 1 UI PREVIEW") -> None:
-    """Display an unambiguous Swiss banner whenever preview sample data is shown."""
+def render_sample_banner(phase_note: str = "SAMPLE DATA — PREVIEW") -> None:
+    """Display a clear banner whenever preview sample data is shown."""
     safe_note = html.escape(phase_note)
-    icon = lucide_icon("alert-triangle", size=16, color="#FF3000")
+    icon = lucide_icon("alert-triangle", size=16, color=TANGERINE_TEXT)
     st.markdown(
         f"""
-        <div class="swiss-diag-bg" style="border:1.5px solid #000000;border-left:5px solid #FF3000;padding:0.75rem 1rem;margin-bottom:1.25rem;display:flex;align-items:center;gap:0.65rem;">
+        <div style="background:{SAND_LIGHT};border:2px solid {NAVY};border-left:6px solid {TANGERINE};padding:0.75rem 1rem;margin-bottom:1.25rem;display:flex;align-items:center;gap:0.65rem;">
             {icon}
             <div>
-                <span class="swiss-label" style="color:#FF3000;">{safe_note}</span>
+                <span class="swiss-label" style="color:{TANGERINE_TEXT} !important;">{safe_note}</span>
                 <span class="swiss-body" style="font-size:0.85rem;margin-left:0.5rem;">
-                    Live AI generation, resume parsing, scoring, and audio/vision analysis connect in Phases 2–6.
+                    Live AI generation, resume parsing, scoring, and audio/vision analysis populate automatically once you record a session.
                 </span>
             </div>
         </div>
@@ -61,7 +183,7 @@ def render_sample_banner(phase_note: str = "SAMPLE DATA — PHASE 1 UI PREVIEW")
 
 
 def render_status_badge(label: str, variant: str = "default") -> str:
-    """Return HTML for a rectangular Swiss status badge."""
+    """Return HTML for a pill status badge using Surf-Club navy/tangerine/sand tokens."""
     cls = "swiss-badge"
     if variant == "accent":
         cls += " swiss-badge-accent"
@@ -71,36 +193,42 @@ def render_status_badge(label: str, variant: str = "default") -> str:
 
 
 def render_sidebar_nav(active_page: str, user: User) -> str | None:
-    """Render the persistent Swiss sidebar navigation and return target page if clicked."""
+    """Render the persistent navy sidebar navigation and return target page if clicked."""
     selected_target: str | None = None
     with st.sidebar:
         st.markdown(
             f"""
-            <div style="border-bottom:2px solid #000000;padding-bottom:0.9rem;margin-bottom:1rem;">
-                <div class="swiss-kicker" style="margin-bottom:0.2rem;">SWISS EDITION // V1.0</div>
-                <div style="font-size:1.15rem;font-weight:900;letter-spacing:-0.01em;text-transform:uppercase;">
+            <div style="border-bottom:2px solid rgba(232,220,190,0.3);padding-bottom:0.9rem;margin-bottom:1rem;">
+                <div style="font-size:11px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:{MUTED_ON_NAVY};margin-bottom:0.25rem;">
                     AI INTERVIEW COACH
                 </div>
+                <div class="surf-logo" style="font-size:1.85rem;">
+                    <span style="color:{TANGERINE};">INTERVIEW</span><span style="color:{SAND};">IQ</span>
+                </div>
             </div>
-            <div style="margin-bottom:1.25rem;padding:0.75rem;background:#FFFFFF;border:1px solid #000000;">
-                <div class="swiss-label" style="font-size:0.68rem;">SIGNED IN USER</div>
-                <div style="font-weight:700;font-size:0.9rem;margin-top:0.2rem;">{html.escape(user.full_name)}</div>
-                <div style="font-size:0.78rem;word-break:break-all;">{html.escape(user.email)}</div>
+            <div style="margin-bottom:1.25rem;padding:0.85rem;border:1.5px solid rgba(232,220,190,0.35);">
+                <div style="font-size:10px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:{MUTED_ON_NAVY};">
+                    SIGNED IN USER
+                </div>
+                <div style="font-weight:700;font-size:0.95rem;margin-top:0.25rem;color:{SAND};">{html.escape(user.full_name)}</div>
+                <div style="font-size:0.78rem;word-break:break-all;color:{MUTED_ON_NAVY};">{html.escape(user.email)}</div>
             </div>
             """,
             unsafe_allow_html=True,
         )
 
-        st.markdown('<div class="swiss-label" style="margin-bottom:0.5rem;">NAVIGATION</div>', unsafe_allow_html=True)
+        st.markdown(
+            f'<div style="font-size:11px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:{MUTED_ON_NAVY};margin-bottom:0.5rem;">NAVIGATION</div>',
+            unsafe_allow_html=True,
+        )
 
         for key, label, _icon in NAV_ITEMS:
             is_active = key == active_page
-            prefix = "■ " if is_active else ""
             btn_type = "primary" if is_active else "secondary"
-            if st.button(f"{prefix}{label}", key=f"nav_{key}", use_container_width=True, type=btn_type):
+            if st.button(label, key=f"nav_{key}", use_container_width=True, type=btn_type):
                 selected_target = key
 
-        st.markdown('<hr class="swiss-rule-thin">', unsafe_allow_html=True)
+        st.markdown('<hr style="border:none;border-top:1px solid rgba(232,220,190,0.28);margin:1rem 0;">', unsafe_allow_html=True)
         if st.button("SIGN OUT", key="nav_sign_out", use_container_width=True, type="secondary"):
             selected_target = "sign_out"
 
@@ -126,14 +254,11 @@ def render_turn_evaluation_card(
     criteria_rows = ""
     for name, score in evaluation.criteria_scores.items():
         just = evaluation.criteria_justifications.get(name, "")
-        pct = min(100, max(0, int((score / 5.0) * 100)))
         criteria_rows += (
             f"<tr>"
             f"<td style='width:26%;'><strong>{html.escape(name)}</strong></td>"
             f"<td style='width:14%;'><strong>{score:.1f} / 5.0</strong></td>"
-            f"<td style='width:20%;'>"
-            f"<div style='width:100%;height:10px;background:#F2F2F2;border:1px solid #000000;'>"
-            f"<div style='width:{pct}%;height:100%;background:#000000;'></div></div></td>"
+            f"<td style='width:20%;'>{score_blocks(score)}</td>"
             f"<td style='font-size:0.84rem;'>{html.escape(just)}</td>"
             f"</tr>"
         )
@@ -159,7 +284,7 @@ def render_turn_evaluation_card(
                 f"{html.escape(vision_m.horizontal_position)} · {html.escape(vision_m.posture_observation)}"
             )
         media_notes_html = (
-            '<div style="background:#FFFFFF;border:1px solid #000000;padding:0.55rem 0.75rem;margin-bottom:0.8rem;font-size:0.82rem;">'
+            f'<div style="background:{SAND};border:1.5px solid {NAVY};padding:0.55rem 0.75rem;margin-bottom:0.8rem;font-size:0.82rem;">'
             + "<br>".join(parts)
             + "</div>"
         )
@@ -174,19 +299,21 @@ def render_turn_evaluation_card(
                     {render_status_badge(f"MEAN {evaluation.overall_turn_score:.2f} / 5.00", "default")}
                 </div>
             </div>
-            <div style="font-weight:700;font-size:1rem;margin-bottom:0.55rem;">Q: {html.escape(turn.question_text)}</div>
-            <div style="background:#F2F2F2;border-left:3px solid #000000;padding:0.7rem 0.85rem;margin-bottom:0.85rem;font-size:0.88rem;">
-                <strong>YOUR ANSWER ({html.escape(turn.answer_mode.upper())}):</strong> {ans_text}
+            <div class="surf-navy-panel" style="padding:1rem 1.15rem;margin-bottom:0.85rem;">
+                <div style="font-weight:700;font-size:1rem;color:{SAND};margin-bottom:0.45rem;">Q: {html.escape(turn.question_text)}</div>
+                <div style="font-size:0.88rem;color:{SAND};border-top:1px solid rgba(232,220,190,0.3);padding-top:0.45rem;">
+                    <strong>YOUR ANSWER ({html.escape(turn.answer_mode.upper())}):</strong> {ans_text}
+                </div>
             </div>
             {media_notes_html}
             <table class="swiss-table" style="margin-bottom:0.85rem;">
-                <thead><tr><th>CRITERION</th><th>SCORE</th><th>LEVEL</th><th>JUSTIFICATION</th></tr></thead>
+                <thead><tr><th>CRITERION</th><th>SCORE</th><th>BLOCKS</th><th>JUSTIFICATION</th></tr></thead>
                 <tbody>{criteria_rows}</tbody>
             </table>
             <div style="font-size:0.88rem;margin-bottom:0.35rem;"><strong>WHAT WENT WELL:</strong> {html.escape(evaluation.strengths)}</div>
             <div style="font-size:0.88rem;margin-bottom:0.35rem;"><strong>IMPROVEMENTS:</strong> {html.escape(evaluation.improvements)}</div>
             <div style="font-size:0.88rem;margin-bottom:0.35rem;"><strong>SUGGESTED STRUCTURE:</strong> {html.escape(evaluation.example_structure)}</div>
-            <div style="font-size:0.84rem;border-top:1px solid #000000;padding-top:0.45rem;margin-top:0.45rem;">
+            <div style="font-size:0.84rem;border-top:1px solid {NAVY_RULE_30};padding-top:0.45rem;margin-top:0.45rem;">
                 <strong>SCORING RATIONALE:</strong> {html.escape(evaluation.scoring_rationale)}
             </div>
         </div>
@@ -218,7 +345,7 @@ def render_speech_metrics_card(metrics: SpeechMetrics) -> None:
                 <strong>FILLERS:</strong> {metrics.filler_count} ({html.escape(fillers_txt)})
             </div>
             <ul style="padding-left:1.1rem;margin:0.45rem 0 0.45rem 0;font-size:0.82rem;">{obs_html}</ul>
-            <div style="font-size:0.78rem;border-top:1px solid #000000;padding-top:0.35rem;">
+            <div style="font-size:0.78rem;border-top:1px solid {NAVY_RULE_30};padding-top:0.35rem;">
                 {html.escape(metrics.limitation_notice)}
             </div>
         </div>
@@ -250,7 +377,7 @@ def render_vision_metrics_card(metrics: VisionMetrics) -> None:
                 <strong>POSTURE:</strong> {html.escape(metrics.posture_observation)}
             </div>
             <ul style="padding-left:1.1rem;margin:0.45rem 0 0.45rem 0;font-size:0.82rem;">{recs_html}</ul>
-            <div style="font-size:0.78rem;border-top:1px solid #000000;padding-top:0.35rem;">
+            <div style="font-size:0.78rem;border-top:1px solid {NAVY_RULE_30};padding-top:0.35rem;">
                 {html.escape(metrics.limitation_notice)}
             </div>
         </div>

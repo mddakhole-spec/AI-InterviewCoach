@@ -245,12 +245,16 @@ def test_required_dependencies_and_app_imports() -> None:
 
 
 def test_swiss_theme_palette_and_geometry() -> None:
-    """Ensure Swiss International Style CSS rules are strictly present."""
-    assert "#FFFFFF" in SWISS_CSS
-    assert "#000000" in SWISS_CSS
-    assert "#F2F2F2" in SWISS_CSS
-    assert "#FF3000" in SWISS_CSS
-    assert "border-radius: 0px !important" in SWISS_CSS
+    """Ensure Surf-Club editorial design tokens and geometry rules are strictly present."""
+    from src.ui.theme import NAVY, SAND, SAND_LIGHT, TANGERINE
+
+    assert NAVY in SWISS_CSS
+    assert SAND in SWISS_CSS
+    assert SAND_LIGHT in SWISS_CSS
+    assert TANGERINE in SWISS_CSS
+    assert "border-radius: 999px !important" in SWISS_CSS
+    assert "border-radius: 8px !important" in SWISS_CSS
+    assert "Anton" in SWISS_CSS
     assert "Inter" in SWISS_CSS
 
 
