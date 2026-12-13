@@ -15,12 +15,24 @@ from src.services.interviewer_service import InterviewerService
 from src.services.speech_service import SpeechService
 from src.services.vision_service import VisionService
 from src.ui.components import (
+    nav_bar,
     render_evaluation_controls,
     render_page_header,
     render_speech_metrics_card,
     render_status_badge,
     render_turn_evaluation_card,
     render_vision_metrics_card,
+    section_label,
+    surfboard_progress,
+    wave_footer,
+)
+from src.ui.theme import (
+    MUTED_ON_NAVY,
+    NAVY,
+    SAND,
+    SAND_LIGHT,
+    TANGERINE,
+    inject_css,
 )
 
 
@@ -34,6 +46,9 @@ def render_workspace_page(
     vision_service: VisionService,
 ) -> None:
     """Render the active interview conversation, adaptive follow-ups, and transcript."""
+    inject_css()
+    st.markdown(nav_bar("workspace"), unsafe_allow_html=True)
+
     active_session_id = st.session_state.get("active_session_id")
     session = (
         session_repo.get_session(int(active_session_id), user.id)
@@ -71,12 +86,14 @@ def render_workspace_page(
         if st.button("GO TO INTERVIEW SETUP", key="ws_go_setup", type="primary"):
             st.session_state["page"] = "setup"
             st.rerun()
+        st.markdown(wave_footer(), unsafe_allow_html=True)
         return
 
     render_page_header(
         "05",
         "INTERVIEW WORKSPACE",
         f"Session #{session.id} · {session.role_title} · {session.category} · {session.difficulty}",
+        accent_subtitle="ACTIVE SESSION CONSOLE",
     )
 
     notice = st.session_state.pop("workspace_notice", None)
@@ -136,6 +153,7 @@ def render_workspace_page(
                 st.session_state["report_session_id"] = session.id
                 st.session_state["page"] = "report"
                 st.rerun()
+        st.markdown(wave_footer(), unsafe_allow_html=True)
         return
 
     if not turns:
@@ -144,15 +162,17 @@ def render_workspace_page(
 
     current_turn = turns[-1]
 
-    # Progress & Mode Bar
+    # Surfboard Progress & Mode Bar
     col_prog, col_status = st.columns([7, 5], gap="medium")
     with col_prog:
         st.markdown(
-            f'<div class="swiss-label" style="margin-bottom:0.35rem;">'
-            f'CORE PROGRESS // {core_asked:02d} OF {total_core:02d} · TURN #{current_turn.turn_number:02d}</div>',
+            f'<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.2rem;">'
+            f'{section_label(f"CORE PROGRESS // {core_asked:02d} OF {total_core:02d} · TURN #{current_turn.turn_number:02d}")}'
+            f'{section_label(f"TARGET {session.duration_minutes} MIN")}'
+            f'</div>'
+            f'{surfboard_progress(core_asked, total_core)}',
             unsafe_allow_html=True,
         )
-        st.progress(min(1.0, core_asked / max(1, total_core)))
     with col_status:
         mode_badge = (
             render_status_badge("LOCAL FALLBACK MODE", "accent")
@@ -178,7 +198,7 @@ def render_workspace_page(
 
     st.markdown('<div style="height:0.75rem;"></div>', unsafe_allow_html=True)
 
-    # Current Question Card
+    # Current Question Card (solid navy panel, sand question text)
     q_badge = (
         render_status_badge("ADAPTIVE FOLLOW-UP", "accent")
         if current_turn.is_followup
@@ -186,19 +206,19 @@ def render_workspace_page(
     )
     decision_reason = st.session_state.get("last_decision_reason", "")
     reason_html = (
-        f'<div class="swiss-body" style="font-size:0.82rem;margin-top:0.75rem;border-top:1px solid #000000;padding-top:0.55rem;">'
-        f'<strong>INTERVIEWER NOTE:</strong> {html.escape(decision_reason)}</div>'
+        f'<div style="font-size:0.84rem;margin-top:0.85rem;border-top:1px solid rgba(232,220,190,0.3);padding-top:0.6rem;color:{MUTED_ON_NAVY};">'
+        f'<strong style="color:{TANGERINE};">INTERVIEWER NOTE:</strong> {html.escape(decision_reason)}</div>'
         if decision_reason
         else ""
     )
     st.markdown(
         f"""
-        <div class="swiss-card-heavy">
+        <div class="surf-navy-panel">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.85rem;flex-wrap:wrap;gap:0.5rem;">
-                <span class="swiss-kicker" style="margin:0;">{html.escape(current_turn.question_topic)}</span>
+                <span class="surf-panel-muted" style="margin:0;">{html.escape(current_turn.question_topic)}</span>
                 {q_badge}
             </div>
-            <div style="font-size:1.25rem;font-weight:700;line-height:1.45;color:#000000;">
+            <div class="surf-question-text">
                 {html.escape(current_turn.question_text)}
             </div>
             {reason_html}
@@ -428,8 +448,10 @@ def render_workspace_page(
     prior_turns = [t for t in turns[:-1] if t.answer_text.strip()]
     if prior_turns:
         st.markdown('<hr class="swiss-rule">', unsafe_allow_html=True)
-        st.markdown('<div class="swiss-kicker">COMPLETED TURNS IN THIS SESSION</div>', unsafe_allow_html=True)
+        st.markdown(section_label("COMPLETED TURNS IN THIS SESSION"), unsafe_allow_html=True)
         _render_transcript(prior_turns)
+
+    st.markdown(wave_footer(), unsafe_allow_html=True)
 
 
 def _render_transcript(turns: list, show_evaluations: bool = False) -> None:
@@ -454,12 +476,14 @@ def _render_transcript(turns: list, show_evaluations: bool = False) -> None:
         st.markdown(
             f"""
             <div class="swiss-card" style="margin-bottom:0.75rem;">
-                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.45rem;flex-wrap:wrap;gap:0.5rem;">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.55rem;flex-wrap:wrap;gap:0.5rem;">
                     <span class="swiss-label">TURN #{turn.turn_number:02d} // {html.escape(turn.question_topic)}</span>
                     {badge}
                 </div>
-                <div style="font-weight:700;margin-bottom:0.5rem;">Q: {html.escape(turn.question_text)}</div>
-                <div style="background:#F2F2F2;border-left:3px solid #000000;padding:0.65rem 0.85rem;font-size:0.9rem;">
+                <div class="surf-navy-panel" style="padding:0.9rem 1.1rem;margin-bottom:0.65rem;">
+                    <div style="font-weight:700;color:{SAND};">Q: {html.escape(turn.question_text)}</div>
+                </div>
+                <div style="background:{SAND_LIGHT};border:2px solid {NAVY};border-radius:8px;padding:0.7rem 0.9rem;font-size:0.92rem;color:{NAVY};">
                     <strong>A:</strong> {ans_html}
                 </div>
             </div>

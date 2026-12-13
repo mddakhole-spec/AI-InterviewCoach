@@ -14,7 +14,23 @@ from src.db.repositories import ResumeRepository
 from src.services.interviewer_service import InterviewerService
 from src.services.jd_service import JDService
 from src.services.resume_service import ResumeService
-from src.ui.components import render_page_header, render_status_badge
+from src.ui.components import (
+    nav_bar,
+    render_page_header,
+    render_status_badge,
+    section_label,
+    sticker,
+    wave_footer,
+)
+from src.ui.theme import (
+    FONT_DISPLAY,
+    MUTED_ON_NAVY,
+    NAVY,
+    NAVY_RULE_30,
+    SAND,
+    TANGERINE,
+    inject_css,
+)
 
 
 def render_setup_page(
@@ -26,10 +42,14 @@ def render_setup_page(
     resume_repo: ResumeRepository,
 ) -> None:
     """Render role config, Resume/JD analysis cards, consent controls, and session launch."""
+    inject_css()
+    st.markdown(nav_bar("setup"), unsafe_allow_html=True)
+
     render_page_header(
         "04",
         "INTERVIEW SETUP",
         "Configure your target role, analyse your resume and job description, and launch a personalised session.",
+        accent_subtitle="SESSION BRIEF & CALIBRATION",
     )
 
     key_ok, key_msg = settings.gemini_key_status()
@@ -40,10 +60,10 @@ def render_setup_page(
     )
     st.markdown(
         f"""
-        <div class="swiss-card-muted" style="display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;">
+        <div class="swiss-card-muted" style="display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;padding:1rem 1.25rem;">
             <div>
-                <div class="swiss-label">AI ENGINE STATUS // {html.escape(settings.gemini_model)}</div>
-                <div class="swiss-body" style="font-size:0.86rem;margin-top:0.2rem;">{html.escape(key_msg)}</div>
+                {section_label(f"AI ENGINE STATUS // {settings.gemini_model}")}
+                <div class="swiss-body" style="font-size:0.88rem;">{html.escape(key_msg)}</div>
             </div>
             {engine_badge}
         </div>
@@ -51,130 +71,164 @@ def render_setup_page(
         unsafe_allow_html=True,
     )
 
-    # 01 Role & Format
-    st.markdown('<div class="swiss-kicker">01 // ROLE &amp; INTERVIEW FORMAT</div>', unsafe_allow_html=True)
-    c1, c2 = st.columns(2, gap="medium")
-    with c1:
-        category = st.selectbox(
-            "INTERVIEW CATEGORY",
-            ["Technical", "HR", "Behavioural", "Mixed (Technical + HR)"],
-            key="setup_category",
-        )
-        role_title = st.text_input(
-            "TARGET JOB ROLE",
-            value="Junior Python Developer",
-            placeholder="e.g. Software Engineering Intern, Data Analyst",
-            key="setup_role_title",
-        )
-    with c2:
-        difficulty = st.selectbox(
-            "DIFFICULTY LEVEL",
-            ["Fresher / Entry Level", "Internship", "Intermediate"],
-            key="setup_difficulty",
-        )
-        duration_minutes = st.select_slider(
-            "TARGET DURATION (MINUTES)",
-            options=[10, 15, 25],
-            value=15,
-            key="setup_duration",
+    left_col, summary_col = st.columns([8, 4], gap="large")
+
+    with left_col:
+        # 01 Role & Format (exact widget order: category -> role_title -> difficulty -> duration)
+        st.markdown(section_label("01 // ROLE & INTERVIEW FORMAT"), unsafe_allow_html=True)
+        c1, c2 = st.columns(2, gap="medium")
+        with c1:
+            category = st.selectbox(
+                "INTERVIEW CATEGORY",
+                ["Technical", "HR", "Behavioural", "Mixed (Technical + HR)"],
+                key="setup_category",
+            )
+            role_title = st.text_input(
+                "TARGET JOB ROLE",
+                value="Junior Python Developer",
+                placeholder="e.g. Software Engineering Intern, Data Analyst",
+                key="setup_role_title",
+            )
+        with c2:
+            difficulty = st.selectbox(
+                "DIFFICULTY LEVEL",
+                ["Fresher / Entry Level", "Internship", "Intermediate"],
+                key="setup_difficulty",
+            )
+            duration_minutes = st.select_slider(
+                "TARGET DURATION (MINUTES)",
+                options=[10, 15, 25],
+                value=15,
+                key="setup_duration",
+            )
+
+        planned_q = interviewer_service.planned_core_questions(duration_minutes)
+        st.caption(
+            f"Planned structure: {planned_q} core questions plus up to 1 adaptive follow-up probe per topic."
         )
 
-    planned_q = interviewer_service.planned_core_questions(duration_minutes)
-    st.caption(
-        f"Planned structure: {planned_q} core questions plus up to 1 adaptive follow-up probe per topic."
-    )
+        st.markdown('<hr class="swiss-rule">', unsafe_allow_html=True)
 
-    st.markdown('<hr class="swiss-rule">', unsafe_allow_html=True)
+        # 02 Resume & Job Description Analysis (exact order: uploader -> saved_select -> jd_text -> fallback -> analyse_btn)
+        st.markdown(section_label("02 // RESUME & JOB DESCRIPTION ANALYSIS (OPTIONAL)"), unsafe_allow_html=True)
+        saved_resumes = resume_repo.list_user_resumes(user.id)
 
-    # 02 Resume & Job Description Analysis
-    st.markdown('<div class="swiss-kicker">02 // RESUME &amp; JOB DESCRIPTION ANALYSIS (OPTIONAL)</div>', unsafe_allow_html=True)
-    saved_resumes = resume_repo.list_user_resumes(user.id)
+        r_col, jd_col = st.columns(2, gap="medium")
+        with r_col:
+            uploaded_file = st.file_uploader(
+                f"UPLOAD RESUME (PDF OR DOCX, MAX {settings.max_resume_mb} MB)",
+                type=["pdf", "docx"],
+                key="setup_resume_uploader",
+            )
+            saved_options: dict[str, ResumeRecord | None] = {"None (use new upload or no resume)": None}
+            for rec in saved_resumes[:8]:
+                saved_options[f"#{rec.id} — {rec.filename} ({rec.created_at[:10]})"] = rec
+            selected_saved_label = st.selectbox(
+                "OR REUSE A SAVED RESUME",
+                options=list(saved_options.keys()),
+                key="setup_saved_resume_select",
+            )
+            selected_saved_resume = saved_options[selected_saved_label]
 
-    r_col, jd_col = st.columns(2, gap="medium")
-    with r_col:
-        uploaded_file = st.file_uploader(
-            f"UPLOAD RESUME (PDF OR DOCX, MAX {settings.max_resume_mb} MB)",
-            type=["pdf", "docx"],
-            key="setup_resume_uploader",
+        with jd_col:
+            jd_text = st.text_area(
+                "PASTE JOB DESCRIPTION",
+                height=155,
+                key="setup_jd_text",
+                placeholder="Paste required skills, responsibilities, and qualifications here (optional)...",
+            )
+
+        allow_fallback = st.checkbox(
+            "Use Local Deterministic Fallback if Gemini API is unconfigured or unreachable",
+            value=not key_ok,
+            key="setup_allow_fallback",
+            help="Uses clearly labelled local keyword/rule extraction and offline practice questions instead of failing.",
         )
-        saved_options: dict[str, ResumeRecord | None] = {"None (use new upload or no resume)": None}
-        for rec in saved_resumes[:8]:
-            saved_options[f"#{rec.id} — {rec.filename} ({rec.created_at[:10]})"] = rec
-        selected_saved_label = st.selectbox(
-            "OR REUSE A SAVED RESUME",
-            options=list(saved_options.keys()),
-            key="setup_saved_resume_select",
-        )
-        selected_saved_resume = saved_options[selected_saved_label]
 
-    with jd_col:
-        jd_text = st.text_area(
-            "PASTE JOB DESCRIPTION",
-            height=155,
-            key="setup_jd_text",
-            placeholder="Paste required skills, responsibilities, and qualifications here (optional)...",
-        )
+        if st.button("ANALYSE RESUME & JOB DESCRIPTION", key="setup_analyse_btn", type="secondary"):
+            _run_resume_jd_analysis(
+                user_id=user.id,
+                role_title=role_title,
+                uploaded_file=uploaded_file,
+                selected_saved_resume=selected_saved_resume,
+                jd_text=jd_text,
+                max_mb=settings.max_resume_mb,
+                allow_fallback=allow_fallback,
+                resume_service=resume_service,
+                jd_service=jd_service,
+            )
 
-    allow_fallback = st.checkbox(
-        "Use Local Deterministic Fallback if Gemini API is unconfigured or unreachable",
-        value=not key_ok,
-        key="setup_allow_fallback",
-        help="Uses clearly labelled local keyword/rule extraction and offline practice questions instead of failing.",
-    )
+        st.markdown('<hr class="swiss-rule">', unsafe_allow_html=True)
 
-    if st.button("ANALYSE RESUME & JOB DESCRIPTION", key="setup_analyse_btn", type="secondary"):
-        _run_resume_jd_analysis(
-            user_id=user.id,
-            role_title=role_title,
-            uploaded_file=uploaded_file,
-            selected_saved_resume=selected_saved_resume,
-            jd_text=jd_text,
-            max_mb=settings.max_resume_mb,
-            allow_fallback=allow_fallback,
-            resume_service=resume_service,
-            jd_service=jd_service,
+        # 03 Recording Consent (exact order: speech_enabled -> camera_enabled)
+        st.markdown(section_label("03 // SPEECH & VISUAL ANALYSIS CONSENT (OPTIONAL)"), unsafe_allow_html=True)
+        s_col, v_col = st.columns(2, gap="medium")
+        with s_col:
+            speech_enabled = st.checkbox(
+                "Enable Microphone Speech Recording & Analysis (Opt-In)",
+                value=user.speech_consent_default,
+                key="setup_speech_enabled",
+            )
+            st.markdown(
+                """
+                <div class="swiss-card-muted" style="padding:0.85rem;font-size:0.84rem;">
+                    <strong>PRIVACY &amp; LIMITATIONS:</strong> Transcribes locally via faster-whisper and deletes
+                    raw audio immediately. Measures mechanical pacing (WPM, pauses, fillers) only—never competence or intelligence.
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+        with v_col:
+            camera_enabled = st.checkbox(
+                "Enable Camera Snapshot Framing Check (Opt-In)",
+                value=user.camera_consent_default,
+                key="setup_camera_enabled",
+            )
+            st.markdown(
+                """
+                <div class="swiss-card-muted" style="padding:0.85rem;font-size:0.84rem;">
+                    <strong>PRIVACY &amp; LIMITATIONS:</strong> Snapshot-based framing &amp; basic posture check only
+                    (not continuous video). Discards images immediately; never infers emotion, identity, or employability.
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+
+    with summary_col:
+        resume_attached = "Uploaded" if uploaded_file is not None else ("Saved CV" if selected_saved_resume is not None else "Optional")
+        jd_attached = "Provided" if jd_text.strip() else "Optional"
+        short_diff = difficulty.split("/")[0].strip()
+        st.markdown(
+            f"""
+            <div class="surf-navy-panel">
+                <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:0.75rem;">
+                    <div>
+                        <div class="surf-panel-muted">SESSION SUMMARY</div>
+                        <div style="font-family:{FONT_DISPLAY};font-size:1.85rem;line-height:1.05;color:{SAND};margin-top:0.35rem;">
+                            {html.escape(role_title.strip() or "TARGET ROLE")}
+                        </div>
+                    </div>
+                    {sticker(short_diff)}
+                </div>
+                <hr style="border:none;border-top:1px solid rgba(232,220,190,0.3);margin:1rem 0;">
+                <div style="font-size:0.88rem;line-height:1.65;color:{SAND};">
+                    <span style="color:{MUTED_ON_NAVY};">CATEGORY:</span> <strong>{html.escape(category)}</strong><br>
+                    <span style="color:{MUTED_ON_NAVY};">DURATION:</span> <strong>{duration_minutes} MIN ({planned_q} CORE QUESTIONS)</strong><br>
+                    <span style="color:{MUTED_ON_NAVY};">RESUME:</span> <strong>{html.escape(resume_attached)}</strong> ·
+                    <span style="color:{MUTED_ON_NAVY};">JD:</span> <strong>{html.escape(jd_attached)}</strong><br>
+                    <span style="color:{MUTED_ON_NAVY};">SPEECH:</span> <strong>{"ON" if speech_enabled else "OFF"}</strong> ·
+                    <span style="color:{MUTED_ON_NAVY};">CAMERA:</span> <strong>{"ON" if camera_enabled else "OFF"}</strong><br>
+                    <span style="color:{MUTED_ON_NAVY};">ENGINE:</span> <strong>{"LOCAL FALLBACK OK" if allow_fallback else "GEMINI LIVE ONLY"}</strong>
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
         )
+        launch_clicked = st.button("START AI INTERVIEW", key="setup_launch_btn", type="primary", use_container_width=True)
 
     _render_analysis_results()
 
-    st.markdown('<hr class="swiss-rule">', unsafe_allow_html=True)
-
-    # 03 Recording Consent & Launch
-    st.markdown('<div class="swiss-kicker">03 // SPEECH &amp; VISUAL ANALYSIS CONSENT (OPTIONAL)</div>', unsafe_allow_html=True)
-    s_col, v_col = st.columns(2, gap="medium")
-    with s_col:
-        speech_enabled = st.checkbox(
-            "Enable Microphone Speech Recording & Analysis (Opt-In)",
-            value=user.speech_consent_default,
-            key="setup_speech_enabled",
-        )
-        st.markdown(
-            """
-            <div class="swiss-card-muted" style="padding:0.85rem;font-size:0.84rem;">
-                <strong>PRIVACY &amp; LIMITATIONS:</strong> Transcribes locally via faster-whisper and deletes
-                raw audio immediately. Measures mechanical pacing (WPM, pauses, fillers) only—never competence or intelligence.
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-    with v_col:
-        camera_enabled = st.checkbox(
-            "Enable Camera Snapshot Framing Check (Opt-In)",
-            value=user.camera_consent_default,
-            key="setup_camera_enabled",
-        )
-        st.markdown(
-            """
-            <div class="swiss-card-muted" style="padding:0.85rem;font-size:0.84rem;">
-                <strong>PRIVACY &amp; LIMITATIONS:</strong> Snapshot-based framing &amp; basic posture check only
-                (not continuous video). Discards images immediately; never infers emotion, identity, or employability.
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-
-    st.markdown('<div style="height:0.5rem;"></div>', unsafe_allow_html=True)
-    if st.button("START AI INTERVIEW", key="setup_launch_btn", type="primary", use_container_width=True):
+    if launch_clicked:
         # Ensure any newly uploaded resume or pasted JD is analysed before starting
         needs_analysis = (
             (uploaded_file is not None and st.session_state.get("p3_source_name") != uploaded_file.name)
@@ -421,10 +475,12 @@ def _render_analysis_results() -> None:
             )
             st.markdown(
                 f"""
-                <div class="swiss-card-muted" style="border-left:5px solid #FF3000;">
+                <div class="swiss-card-muted" style="border-left:6px solid {TANGERINE};">
                     <div class="swiss-kicker">RESUME VS JOB DESCRIPTION COMPARISON</div>
                     {gap_blocks}
                 </div>
                 """,
                 unsafe_allow_html=True,
             )
+
+    st.markdown(wave_footer(), unsafe_allow_html=True)
