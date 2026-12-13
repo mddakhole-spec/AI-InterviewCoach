@@ -4,13 +4,31 @@ from __future__ import annotations
 
 import html
 
+import plotly.graph_objects as go
 import streamlit as st
 
 from src.db.models import SessionSummary, User
 from src.db.repositories import ReportRepository, SessionRepository
 from src.services.analytics_service import AnalyticsService
 from src.services.sample_data import SAMPLE_PREPARATION_RECOMMENDATIONS, SAMPLE_SESSIONS
-from src.ui.components import render_page_header, render_sample_banner, render_status_badge
+from src.ui.components import (
+    nav_bar,
+    render_sample_banner,
+    render_status_badge,
+    score_sun,
+    section_label,
+    wave_footer,
+)
+from src.ui.theme import (
+    FONT_DISPLAY,
+    NAVY,
+    NAVY_RULE_30,
+    PLOTLY_BASE_LAYOUT,
+    SAND_DARK,
+    TANGERINE,
+    TANGERINE_SMALL,
+    inject_css,
+)
 
 
 def render_dashboard_page(
@@ -19,11 +37,8 @@ def render_dashboard_page(
     report_repo: ReportRepository | None = None,
 ) -> None:
     """Render user statistics, recent interview history, quick actions, and prep focus."""
-    render_page_header(
-        "03",
-        f"WELCOME, {user.full_name.upper()}",
-        "Review your interview readiness, resume recent sessions, or launch a tailored practice round.",
-    )
+    inject_css()
+    st.markdown(nav_bar("dashboard"), unsafe_allow_html=True)
 
     real_sessions = session_repo.list_user_sessions(user.id)
     showing_sample = len(real_sessions) == 0
@@ -34,9 +49,44 @@ def render_dashboard_page(
     progress = None if showing_sample else analytics_service.compute_user_progress(user.id)
 
     if showing_sample:
-        render_sample_banner("SAMPLE DASHBOARD DATA — PHASE 1 PREVIEW")
+        completed_scores = [s.overall_score for s in sessions if s.overall_score is not None]
+        avg_score_num: float | None = (
+            round(sum(completed_scores) / len(completed_scores), 2) if completed_scores else None
+        )
+    else:
+        assert progress is not None
+        avg_score_num = progress.mean_overall_score
 
-    # Primary CTA & Quick Actions Row
+    # Editorial Hero Row: Two-tone Anton headline left, Score Sun right
+    hero_col, sun_col = st.columns([9, 3], gap="large")
+    with hero_col:
+        st.markdown(
+            f"""
+            <div style="border-bottom:2px solid {NAVY};padding-bottom:1rem;margin-bottom:1rem;">
+                {section_label("SECTION 03 // DASHBOARD")}
+                <h1 class="surf-display">
+                    WELCOME, {html.escape(user.full_name.upper())}
+                    <span class="surf-display-accent">READINESS LOGBOOK</span>
+                </h1>
+                <p class="swiss-body" style="max-width:60ch;margin:0;">
+                    Review your interview readiness, resume recent sessions, or launch a tailored practice round.
+                </p>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+    with sun_col:
+        sun_caption = "SAMPLE AVG" if showing_sample else "AVG SCORE"
+        st.markdown(
+            f'<div style="display:flex;justify-content:center;align-items:center;padding-top:0.4rem;">'
+            f'{score_sun(avg_score_num, caption=sun_caption)}</div>',
+            unsafe_allow_html=True,
+        )
+
+    if showing_sample:
+        render_sample_banner("SAMPLE DASHBOARD DATA — PREVIEW")
+
+    # Primary CTA & Quick Actions Row (widget keys & labels preserved verbatim)
     cta_col, q1, q2 = st.columns([4, 4, 4], gap="medium")
     with cta_col:
         if st.button("START NEW INTERVIEW", key="dash_start_interview", type="primary", use_container_width=True):
@@ -57,20 +107,7 @@ def render_dashboard_page(
     st.markdown('<div style="height:0.75rem;"></div>', unsafe_allow_html=True)
 
     # Concise KPI Strip
-    if showing_sample:
-        completed_scores = [s.overall_score for s in sessions if s.overall_score is not None]
-        avg_score_display = (
-            f"{(sum(completed_scores) / len(completed_scores)):.2f} / 5.0"
-            if completed_scores
-            else "Not Evaluated Yet"
-        )
-    else:
-        assert progress is not None
-        avg_score_display = (
-            f"{progress.mean_overall_score:.2f} / 5.0"
-            if progress.mean_overall_score is not None
-            else "Not Evaluated Yet"
-        )
+    avg_score_display = f"{avg_score_num:.2f} / 5.0" if avg_score_num is not None else "Not Evaluated Yet"
     latest_role = sessions[0].role_title if sessions else "None yet"
 
     m1, m2, m3 = st.columns(3, gap="medium")
@@ -85,14 +122,59 @@ def render_dashboard_page(
 
     st.markdown('<hr class="swiss-rule">', unsafe_allow_html=True)
 
-    # Asymmetrical Lower Grid: History Table (7) + Preparation Recommendations (5)
-    col_hist, col_rec = st.columns([7, 5], gap="large")
+    # Recent Scores Chart (uses already-computed data) beside Recent Activity List
+    chart_col, hist_col = st.columns([5, 7], gap="large")
+    with chart_col:
+        st.markdown(section_label("RECENT SCORES"), unsafe_allow_html=True)
+        if showing_sample:
+            ordered_sample = [s for s in reversed(sessions) if s.overall_score is not None]
+            chart_labels = [f"#{s.id}" for s in ordered_sample]
+            chart_scores = [float(s.overall_score) for s in ordered_sample if s.overall_score is not None]
+        else:
+            assert progress is not None
+            chart_labels = [f"#{pt.session_id}" for pt in progress.trend_points[-6:]]
+            chart_scores = [pt.overall_score for pt in progress.trend_points[-6:]]
 
-    with col_hist:
-        st.markdown('<div class="swiss-kicker">RECENT INTERVIEW HISTORY</div>', unsafe_allow_html=True)
+        if chart_scores:
+            bar_colors = [NAVY] * max(0, len(chart_scores) - 1) + [TANGERINE]
+            fig = go.Figure(
+                go.Bar(
+                    x=chart_labels,
+                    y=chart_scores,
+                    marker={"color": bar_colors, "line": {"color": NAVY, "width": 1.5}},
+                    text=[f"{v:.1f}" for v in chart_scores],
+                    textposition="outside",
+                )
+            )
+            fig.update_layout(
+                **PLOTLY_BASE_LAYOUT,
+                margin={"l": 36, "r": 16, "t": 24, "b": 32},
+                yaxis={"range": [0, 5.5], "gridcolor": SAND_DARK, "linecolor": NAVY, "linewidth": 2},
+                xaxis={"linecolor": NAVY, "linewidth": 2},
+                height=275,
+            )
+            st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
+        else:
+            st.markdown(
+                """
+                <div class="swiss-card-muted" style="padding:1.25rem;">
+                    <div class="surf-section-label">NO EVALUATED SCORES YET</div>
+                    <p class="swiss-body" style="font-size:0.88rem;margin:0;">
+                        Complete and evaluate an interview session to plot your recent score bars here.
+                    </p>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+
+    with hist_col:
+        st.markdown(section_label("RECENT INTERVIEW HISTORY"), unsafe_allow_html=True)
         rows_html = ""
         for item in sessions[:5]:
-            badge = render_status_badge("SAMPLE" if item.is_sample else item.status.upper(), "accent" if item.is_sample else "black")
+            badge = render_status_badge(
+                "SAMPLE" if item.is_sample else item.status.upper(),
+                "accent" if item.is_sample else "black",
+            )
             score_txt = f"{item.overall_score:.2f} / 5.0" if item.overall_score is not None else "Awaiting Evaluation"
             rows_html += (
                 f"<tr>"
@@ -124,6 +206,7 @@ def render_dashboard_page(
 
         if not showing_sample and real_sessions:
             latest = real_sessions[0]
+            st.markdown('<div style="height:0.65rem;"></div>', unsafe_allow_html=True)
             b_ws, b_rep = st.columns(2, gap="small")
             with b_ws:
                 action_label = (
@@ -143,49 +226,57 @@ def render_dashboard_page(
                         st.session_state["page"] = "report"
                         st.rerun()
 
-    with col_rec:
-        st.markdown('<div class="swiss-kicker">PREPARATION RECOMMENDATIONS</div>', unsafe_allow_html=True)
-        if showing_sample:
-            for rec in SAMPLE_PREPARATION_RECOMMENDATIONS:
+    st.markdown('<hr class="swiss-rule">', unsafe_allow_html=True)
+
+    # Preparation Recommendations Section (grounded in real stored data when present)
+    st.markdown(section_label("PREPARATION RECOMMENDATIONS"), unsafe_allow_html=True)
+    if showing_sample:
+        rec_cols = st.columns(len(SAMPLE_PREPARATION_RECOMMENDATIONS), gap="medium")
+        for col, rec in zip(rec_cols, SAMPLE_PREPARATION_RECOMMENDATIONS):
+            with col:
                 st.markdown(
                     f"""
-                    <div class="swiss-card" style="margin-bottom:0.75rem;padding:1rem 1.15rem;">
-                        <div class="swiss-label" style="color:#FF3000;">FOCUS {html.escape(rec['code'])} (SAMPLE)</div>
-                        <div style="font-weight:900;font-size:0.95rem;margin:0.2rem 0 0.35rem 0;">
-                            {html.escape(rec['title'])}
+                    <div class="swiss-card" style="height:100%;padding:1.15rem;">
+                        <div class="swiss-label" style="color:{TANGERINE_SMALL} !important;">FOCUS {html.escape(rec['code'])} (SAMPLE)</div>
+                        <div style="font-family:{FONT_DISPLAY};font-size:1.15rem;letter-spacing:0.01em;margin:0.25rem 0 0.4rem 0;color:{NAVY};">
+                            {html.escape(rec['title'].upper())}
                         </div>
-                        <p class="swiss-body" style="font-size:0.86rem;margin:0;">{html.escape(rec['detail'])}</p>
+                        <p class="swiss-body" style="font-size:0.88rem;margin:0;">{html.escape(rec['detail'])}</p>
                     </div>
                     """,
                     unsafe_allow_html=True,
                 )
+    else:
+        assert progress is not None
+        real_recs = analytics_service.derive_dashboard_recommendations(progress)
+        if not real_recs:
+            st.markdown(
+                f"""
+                <div class="swiss-card-muted" style="padding:1.15rem;">
+                    <div class="swiss-label" style="border-bottom:1px solid {NAVY_RULE_30};padding-bottom:0.3rem;">AWAITING EVALUATION</div>
+                    <p class="swiss-body" style="font-size:0.88rem;margin:0.45rem 0 0 0;">
+                        Complete and evaluate at least one interview session to generate personalized
+                        preparation focus topics grounded in your real performance data.
+                    </p>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
         else:
-            assert progress is not None
-            real_recs = analytics_service.derive_dashboard_recommendations(progress)
-            if not real_recs:
-                st.markdown(
-                    """
-                    <div class="swiss-card-muted" style="padding:1rem 1.15rem;">
-                        <div class="swiss-label">AWAITING EVALUATION</div>
-                        <p class="swiss-body" style="font-size:0.86rem;margin:0.35rem 0 0 0;">
-                            Complete and evaluate at least one interview session to generate personalized
-                            preparation focus topics grounded in your real performance data.
-                        </p>
-                    </div>
-                    """,
-                    unsafe_allow_html=True,
-                )
-            else:
-                for rec in real_recs:
+            rec_cols = st.columns(len(real_recs), gap="medium")
+            for col, rec in zip(rec_cols, real_recs):
+                with col:
                     st.markdown(
                         f"""
-                        <div class="swiss-card" style="margin-bottom:0.75rem;padding:1rem 1.15rem;">
-                            <div class="swiss-label" style="color:#FF3000;">FOCUS {html.escape(rec.code)}</div>
-                            <div style="font-weight:900;font-size:0.95rem;margin:0.2rem 0 0.35rem 0;">
-                                {html.escape(rec.title)}
+                        <div class="swiss-card" style="height:100%;padding:1.15rem;">
+                            <div class="swiss-label" style="color:{TANGERINE_SMALL} !important;">FOCUS {html.escape(rec.code)}</div>
+                            <div style="font-family:{FONT_DISPLAY};font-size:1.15rem;letter-spacing:0.01em;margin:0.25rem 0 0.4rem 0;color:{NAVY};">
+                                {html.escape(rec.title.upper())}
                             </div>
-                            <p class="swiss-body" style="font-size:0.86rem;margin:0;">{html.escape(rec.detail)}</p>
+                            <p class="swiss-body" style="font-size:0.88rem;margin:0;">{html.escape(rec.detail)}</p>
                         </div>
                         """,
                         unsafe_allow_html=True,
                     )
+
+    st.markdown(wave_footer(), unsafe_allow_html=True)
